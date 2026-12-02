@@ -351,7 +351,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     .container {
       max-width: 1120px;
       margin: 0 auto;
-      padding: 36px 22px 54px 22px;
+      padding: 44px 22px 60px 22px;
       text-align: center;
     }
 
@@ -371,29 +371,19 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     .hero-header {
-      margin: 0 auto 44px auto;
+      margin: 0 auto 68px auto;
       max-width: 980px;
       text-align: center;
     }
 
-    .hero-title-main {
+    .hero-title-line {
       font-family: "Cinzel", Georgia, serif;
       color: var(--heading-color);
       font-size: 1.95rem;
       font-weight: 800;
-      margin: 10px 0 4px 0;
+      margin: 8px 0 6px 0;
       line-height: 1.25;
       letter-spacing: 0.04em;
-    }
-
-    .hero-title-sub {
-      font-family: "Cinzel", Georgia, serif;
-      color: var(--heading-color);
-      font-size: 1.45rem;
-      font-weight: 700;
-      margin: 0 0 10px 0;
-      line-height: 1.3;
-      letter-spacing: 0.05em;
     }
 
     .hero-reg {
@@ -402,7 +392,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       font-size: 1.2rem;
       font-weight: 700;
       font-style: italic;
-      margin: 0 0 4px 0;
+      margin: 10px 0 4px 0;
     }
 
     .hero-loc {
@@ -416,9 +406,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       color: var(--heading-color);
       font-size: 1.58rem;
       font-weight: 700;
-      margin: 56px 0 20px 0;
+      margin: 84px 0 26px 0;
       letter-spacing: 0.04em;
       text-align: center;
+    }
+
+    .section-header:first-child {
+      margin-top: 24px;
     }
 
     .pillar-heading {
@@ -426,25 +420,25 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       color: var(--subheading-color);
       font-size: 1.34rem;
       font-weight: 700;
-      margin: 26px 0 8px 0;
+      margin: 38px 0 10px 0;
       text-align: center;
     }
 
     .body-copy {
       max-width: 900px;
-      margin: 0 auto 18px auto;
+      margin: 0 auto 24px auto;
       color: var(--text-main);
       font-size: 1rem;
-      line-height: 1.78;
+      line-height: 1.8;
       text-align: center;
     }
 
     .muted-copy {
       max-width: 900px;
-      margin: 0 auto 16px auto;
+      margin: 0 auto 24px auto;
       color: var(--text-muted);
       font-size: 0.96rem;
-      line-height: 1.68;
+      line-height: 1.72;
       text-align: center;
     }
 
@@ -452,8 +446,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     .auto-scroll-wrapper {
       width: 100%;
       overflow: hidden;
-      padding: 12px 0;
-      margin: 0 auto 44px auto;
+      padding: 14px 0;
+      margin: 0 auto 72px auto;
     }
 
     .auto-scroll-track {
@@ -493,10 +487,10 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     /* Committee members lined up one below the other: image LEFT, details RIGHT */
     .committee-stack {
       max-width: 780px;
-      margin: 0 auto 44px auto;
+      margin: 0 auto 72px auto;
       display: flex;
       flex-direction: column;
-      gap: 28px;
+      gap: 38px;
     }
 
     .committee-row {
@@ -554,13 +548,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     /* Independent list items (Alumni Corner & Magazines) */
     .item-block {
       max-width: 820px;
-      margin: 0 auto 28px auto;
+      margin: 0 auto 42px auto;
       text-align: center;
     }
 
     .dl-arrow-link {
       display: inline-block;
-      margin-top: 8px;
+      margin-top: 10px;
       padding: 8px 14px;
       border-radius: 8px;
       background: var(--accent-soft);
@@ -579,8 +573,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     .gallery-arrow-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 24px;
-      margin: 20px auto 44px auto;
+      gap: 32px;
+      margin: 28px auto 72px auto;
     }
 
     .gallery-arrow-item {
@@ -631,8 +625,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       width: 100%;
       background: var(--contact-bg);
       border-top: 2px solid var(--contact-border);
-      padding: 44px 20px 52px 20px;
-      margin-top: 56px;
+      padding: 52px 20px 60px 20px;
+      margin-top: 84px;
       text-align: center;
     }
 
@@ -646,14 +640,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       color: var(--contact-heading);
       font-size: 1.58rem;
       font-weight: 800;
-      margin: 0 0 24px 0;
+      margin: 0 0 28px 0;
       letter-spacing: 0.04em;
     }
 
     .contact-columns {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-      gap: 24px;
+      gap: 28px;
       text-align: center;
     }
 
@@ -714,8 +708,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           <circle cx="68" cy="25" r="3.5" fill="currentColor" fill-opacity="0.75"/>
         </svg>
       </div>
-      <h1 class="hero-title-main">{{ org_title_line_1 }}</h1>
-      <p class="hero-title-sub">{{ org_title_line_2 }}</p>
+      <h1 class="hero-title-line">{{ org_title_line_1 }}</h1>
+      <h2 class="hero-title-line">{{ org_title_line_2 }}</h2>
       <p class="hero-reg">{{ org_reg }}</p>
       <p class="hero-loc">{{ org_loc }}</p>
     </header>
