@@ -26,7 +26,7 @@ IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 # --- 2. WEBSITE DATA ---
 PAGES = ["Home", "Alumni Corner", "Magazines & Gallery"]
 
-ORG_TITLE = "ALUMNI ASSOCIATION OF ZOOLOGY WEST BENGAL STATE UNIVERSITY"
+ORG_TITLE = "ALUMNI ASSOCIATION OF ZOOLOGY/nWEST BENGAL STATE UNIVERSITY"
 ORG_REG = "Estd. 2019, WB ACT XXVI of 1961, No. S0003817 of 2018-2019"
 ORG_LOC = "Berunanpukuria, P.O. – Malikapur, Barasat, PIN - 700126"
 
@@ -213,38 +213,48 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   <title>Alumni Association of Zoology — WBSU</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
+    /* Default: Dark Theme */
     :root {
-      --bg-gradient: linear-gradient(160deg, #051121 0%, #091b33 52%, #061426 100%);
-      --card-bg: #0f2947;
-      --card-border: #2b5d94;
-      --contact-bg: #261b4d;
-      --contact-border: #8a6df0;
-      --contact-accent: #c7b5ff;
-      --text-main: #eaf4ff;
-      --text-muted: #a9cbed;
-      --accent: #66b5ff;
-      --accent-soft: #16375c;
-      --tab-bg: #0d2440;
-      --tab-hover: #173a63;
-      --shadow-soft: 0 10px 26px rgba(0, 0, 0, 0.45);
+      --bg-gradient: linear-gradient(160deg, #051121 0%, #091d36 52%, #051224 100%);
+      --text-main: #eef6ff;
+      --text-muted: #9ec5e8;
+      --heading-color: #7cc4fa;
+      --subheading-color: #ffd180;
+      --accent: #58b4ff;
+      --accent-soft: rgba(88, 180, 255, 0.16);
+      --nav-bg: rgba(7, 21, 41, 0.94);
+      --nav-border: rgba(124, 196, 250, 0.25);
+      /* Opposite of current Dark theme -> Light-toned Theme button */
+      --theme-btn-bg: #dff0ff;
+      --theme-btn-text: #071e38;
+      --theme-btn-border: #9bcaf7;
+      /* Deeper darker Contact Us section distinct from previous dark navy */
+      --contact-bg: linear-gradient(180deg, #020812 0%, #01050c 100%);
+      --contact-border: #1e3a5f;
+      --contact-heading: #9ad2ff;
     }
 
+    /* Light Theme */
     body.light-theme {
       --bg-gradient: linear-gradient(160deg, #cce6ff 0%, #e5f2ff 52%, #d2e9ff 100%);
-      --card-bg: #f5faff;
-      --card-border: #82bff5;
-      --contact-bg: #e7ddff;
-      --contact-border: #7c5dfa;
-      --contact-accent: #4424a8;
       --text-main: #09223b;
       --text-muted: #285078;
+      --heading-color: #0c4a8a;
+      --subheading-color: #8b3a12;
       --accent: #1261b5;
-      --accent-soft: #cbe4ff;
-      --tab-bg: #dceeff;
-      --tab-hover: #c5e2ff;
-      --shadow-soft: 0 8px 22px rgba(9, 34, 59, 0.10);
+      --accent-soft: rgba(18, 97, 181, 0.12);
+      --nav-bg: rgba(226, 241, 255, 0.95);
+      --nav-border: rgba(18, 97, 181, 0.25);
+      /* Opposite of current Light theme -> Dark-toned Theme button */
+      --theme-btn-bg: #081c36;
+      --theme-btn-text: #eef6ff;
+      --theme-btn-border: #193f6e;
+      /* Deeper shade Contact Us section distinct from light sky-blue */
+      --contact-bg: linear-gradient(180deg, #8ab7e6 0%, #6d9fd6 100%);
+      --contact-border: #4879b0;
+      --contact-heading: #062547;
     }
 
     * {
@@ -262,24 +272,23 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       transition: background 0.25s ease, color 0.25s ease;
     }
 
-    h1, h2, h3, h4, .display-font {
-      font-family: "Cinzel", "Playfair Display", Georgia, serif;
-      letter-spacing: 0.03em;
-    }
-
+    /* Top bar: page links centered/left, Theme button pinned on extreme right */
     .top-nav-bar {
       position: sticky;
       top: 0;
       z-index: 9999;
-      background: var(--card-bg);
-      border-bottom: 1px solid var(--card-border);
-      padding: 10px 18px;
+      background: var(--nav-bg);
+      border-bottom: 1px solid var(--nav-border);
+      padding: 10px 20px;
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
-      justify-content: center;
-      gap: 12px;
-      box-shadow: var(--shadow-soft);
+      justify-content: space-between;
+      gap: 14px;
+      backdrop-filter: blur(8px);
+    }
+
+    .nav-spacer {
+      flex: 1;
     }
 
     .page-tabs {
@@ -287,79 +296,67 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       flex-wrap: wrap;
       align-items: center;
       justify-content: center;
-      gap: 10px;
+      gap: 14px;
     }
 
     .page-tab-link {
       text-decoration: none;
       color: var(--text-main);
-      background: var(--tab-bg);
-      border: 1px solid var(--card-border);
-      border-radius: 8px;
-      padding: 10px 14px;
+      padding: 10px 12px;
+      font-family: "Cormorant Garamond", Georgia, serif;
       font-weight: 700;
-      font-size: 0.92rem;
-      line-height: 1.2;
-      transition: background-color 0.2s ease, color 0.2s ease;
+      font-size: 1.12rem;
+      letter-spacing: 0.02em;
+      transition: color 0.2s ease;
     }
 
     .page-tab-link:hover {
-      background: var(--tab-hover);
+      color: var(--heading-color);
     }
 
     .page-tab-link.active {
-      color: var(--accent);
-      background: var(--accent-soft);
-      border-bottom: 3px solid var(--accent);
+      color: var(--heading-color);
       text-decoration: underline;
-      text-underline-offset: 5px;
+      text-underline-offset: 6px;
       text-decoration-thickness: 2.5px;
     }
 
-    .theme-switch-group {
+    .extreme-right-theme {
+      flex: 1;
       display: flex;
-      align-items: center;
-      gap: 6px;
+      justify-content: flex-end;
     }
 
-    .theme-btn {
-      padding: 10px;
+    .theme-opposite-btn {
+      background-color: var(--theme-btn-bg);
+      color: var(--theme-btn-text);
+      border: 1.5px solid var(--theme-btn-border);
       border-radius: 8px;
-      border: 1px solid var(--card-border);
-      background: var(--tab-bg);
-      color: var(--text-main);
-      font-weight: 700;
-      font-size: 0.82rem;
-      line-height: 1;
+      padding: 10px 14px;
+      font-family: "Cinzel", Georgia, serif;
+      font-size: 0.85rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
       cursor: pointer;
+      line-height: 1;
+      transition: transform 0.15s ease, opacity 0.2s ease;
     }
 
-    .theme-btn.active {
-      background: var(--accent);
-      color: #ffffff;
-      border-color: var(--accent);
+    .theme-opposite-btn:hover {
+      transform: translateY(-1px);
+      opacity: 0.92;
     }
 
     .container {
-      max-width: 1160px;
+      max-width: 1120px;
       margin: 0 auto;
-      padding: 24px 20px 48px 20px;
+      padding: 28px 22px 36px 22px;
       text-align: center;
     }
 
     @keyframes floatSpecimen {
       0%, 100% { transform: translateY(0px) rotate(0deg); }
       50% { transform: translateY(-7px) rotate(2.5deg); }
-    }
-
-    @keyframes pulseRipple {
-      0%, 100% { transform: scale(1); opacity: 0.75; }
-      50% { transform: scale(1.06); opacity: 1; }
-    }
-
-    @keyframes fadeSlideUp {
-      from { opacity: 0; transform: translateY(10px); }
-      to { opacity: 1; transform: translateY(0); }
     }
 
     @keyframes scrollAcrossScreen {
@@ -372,56 +369,80 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       display: inline-block;
     }
 
-    .zoo-pulse {
-      animation: pulseRipple 3.8s ease-in-out infinite;
-    }
-
-    .hero-title-wrap {
-      padding: 12px 16px 16px 16px;
-      margin: 0 auto 14px auto;
-      max-width: 1020px;
-      animation: fadeSlideUp 0.55s ease-out both;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
+    .hero-header {
+      margin: 0 auto 24px auto;
+      max-width: 980px;
       text-align: center;
-      gap: 10px;
     }
 
-    .hero-title-wrap h1 {
-      color: var(--text-main);
-      font-size: 1.85rem;
+    .hero-header h1 {
+      font-family: "Cinzel", Georgia, serif;
+      color: var(--heading-color);
+      font-size: 1.95rem;
       font-weight: 800;
-      margin: 0 0 6px 0;
+      margin: 8px 0 8px 0;
       line-height: 1.25;
+      letter-spacing: 0.04em;
     }
 
     .hero-reg {
-      color: var(--accent);
-      font-family: "Playfair Display", Georgia, serif;
-      font-size: 1.04rem;
+      font-family: "Cormorant Garamond", Georgia, serif;
+      color: var(--subheading-color);
+      font-size: 1.22rem;
       font-weight: 700;
+      font-style: italic;
       margin: 0 0 4px 0;
     }
 
     .hero-loc {
       color: var(--text-muted);
       font-size: 0.98rem;
-      font-weight: 500;
       margin: 0;
     }
 
-    /* Uncropped auto-scrolling gallery */
+    .section-header {
+      font-family: "Cinzel", Georgia, serif;
+      color: var(--heading-color);
+      font-size: 1.55rem;
+      font-weight: 700;
+      margin: 34px 0 14px 0;
+      letter-spacing: 0.04em;
+      text-align: center;
+    }
+
+    .pillar-heading {
+      font-family: "Cormorant Garamond", Georgia, serif;
+      color: var(--subheading-color);
+      font-size: 1.32rem;
+      font-weight: 700;
+      margin: 18px 0 6px 0;
+      text-align: center;
+    }
+
+    .body-copy {
+      max-width: 900px;
+      margin: 0 auto 14px auto;
+      color: var(--text-main);
+      font-size: 1rem;
+      line-height: 1.75;
+      text-align: center;
+    }
+
+    .muted-copy {
+      max-width: 900px;
+      margin: 0 auto 10px auto;
+      color: var(--text-muted);
+      font-size: 0.96rem;
+      line-height: 1.65;
+      text-align: center;
+    }
+
+    /* Uncropped auto-scrolling strip */
     .auto-scroll-wrapper {
       width: 100%;
       overflow: hidden;
-      border-radius: 16px;
-      border: 1px solid var(--card-border);
-      background-color: var(--card-bg);
-      box-shadow: var(--shadow-soft);
-      padding: 16px 0;
-      margin: 0 auto 18px auto;
+      padding: 10px 0;
+      margin: 0 auto 24px auto;
     }
 
     .auto-scroll-track {
@@ -441,12 +462,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     .scroll-slide-card {
       flex: 0 0 auto;
       height: 220px;
-      min-width: 160px;
+      min-width: 150px;
       max-width: 420px;
-      padding: 8px;
-      border-radius: 12px;
-      border: 1px solid var(--card-border);
-      background: var(--accent-soft);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -459,152 +476,57 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       height: auto;
       object-fit: contain;
       display: block;
-      border-radius: 8px;
+      border-radius: 10px;
     }
 
-    .zoo-divider {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 12px;
-      margin: 24px auto 14px auto;
-      max-width: 960px;
-    }
-
-    .zoo-divider::before,
-    .zoo-divider::after {
-      content: "";
-      flex: 1;
-      height: 1px;
-      background: linear-gradient(90deg, transparent, var(--card-border), transparent);
-    }
-
-    .role-badge {
-      display: inline-block;
-      background-color: var(--accent-soft);
-      color: var(--accent);
-      font-weight: 700;
-      font-size: 0.8rem;
-      letter-spacing: 0.04em;
-      padding: 5px 12px;
-      border-radius: 999px;
-      margin-bottom: 8px;
-      border: 1px solid var(--card-border);
-    }
-
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-      gap: 16px;
-      margin-bottom: 16px;
-    }
-
-    .grid-3 {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 16px;
-      margin-bottom: 16px;
-    }
-
-    .blue-card {
-      background-color: var(--card-bg);
-      border: 1px solid var(--card-border);
-      border-top: 4px solid var(--accent);
-      border-radius: 14px;
-      padding: 18px 20px;
-      color: var(--text-main);
-      text-align: center;
-      box-shadow: var(--shadow-soft);
-      transition: transform 0.25s ease, border-color 0.25s ease;
-    }
-
-    .blue-card:hover {
-      transform: translateY(-3px);
-      border-color: var(--accent);
-    }
-
-    .blue-card h3 {
-      margin: 0 0 8px 0;
-      color: var(--text-main);
-    }
-
-    .blue-card p {
-      margin: 0;
-      color: var(--text-main);
-      line-height: 1.65;
-    }
-
-    .mission-card {
-      background-color: var(--card-bg);
-      border: 1px solid var(--card-border);
-      border-top: 4px solid var(--accent);
-      border-radius: 14px;
-      padding: 18px 20px;
-      color: var(--text-main);
-      text-align: center;
-      box-shadow: var(--shadow-soft);
-      transition: transform 0.25s ease, border-color 0.25s ease;
-    }
-
-    .mission-card:hover {
-      transform: translateY(-3px);
-      border-color: var(--accent);
-    }
-
-    .mission-card h4 {
-      margin: 0 0 8px 0;
-      color: var(--accent);
-      font-size: 1.02rem;
-    }
-
-    .mission-card p {
-      margin: 0;
-      color: var(--text-main);
-      line-height: 1.6;
-      font-size: 0.95rem;
-    }
-
-    /* Post holders lined up one below the other */
+    /* Committee members lined up one below the other */
     .committee-stack {
-      max-width: 820px;
-      margin: 0 auto 18px auto;
+      max-width: 780px;
+      margin: 0 auto 28px auto;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 20px;
     }
 
-    .committee-row-card {
-      background-color: var(--card-bg);
-      border: 1px solid var(--card-border);
-      border-left: 5px solid var(--accent);
-      border-radius: 14px;
-      padding: 16px 20px;
-      box-shadow: var(--shadow-soft);
+    .committee-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 18px;
+      gap: 20px;
+      padding: 12px 16px;
       text-align: left;
     }
 
-    .committee-info {
+    .committee-text {
       flex: 1;
     }
 
-    .committee-info h3 {
-      margin: 4px 0 6px 0;
-      font-size: 1.18rem;
-      text-align: left;
+    .committee-role {
+      font-family: "Cinzel", Georgia, serif;
+      color: var(--subheading-color);
+      font-size: 0.9rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .committee-name {
+      font-family: "Cormorant Garamond", Georgia, serif;
+      color: var(--heading-color);
+      font-size: 1.45rem;
+      font-weight: 700;
+      margin: 0 0 4px 0;
     }
 
     .committee-frame {
-      flex: 0 0 120px;
-      width: 120px;
-      height: 120px;
+      flex: 0 0 116px;
+      width: 116px;
+      height: 116px;
       border-radius: 12px;
-      border: 2px solid var(--card-border);
-      background: var(--accent-soft);
       overflow: hidden;
+      background: var(--accent-soft);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -617,100 +539,133 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       display: block;
     }
 
-    /* Clickable downloadable gallery grid */
-    .download-gallery-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 16px;
-      margin-bottom: 24px;
+    /* Independent list items (Alumni Corner & Magazines) */
+    .item-block {
+      max-width: 820px;
+      margin: 0 auto 18px auto;
+      text-align: center;
     }
 
-    .gallery-dl-card {
-      display: block;
+    .dl-arrow-link {
+      display: inline-block;
+      margin-top: 6px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      color: var(--heading-color);
       text-decoration: none;
-      background-color: var(--card-bg);
-      border: 1px solid var(--card-border);
-      border-radius: 14px;
-      padding: 12px;
-      box-shadow: var(--shadow-soft);
-      transition: transform 0.2s ease, border-color 0.2s ease;
+      font-weight: 800;
+      font-size: 1.05rem;
+      transition: transform 0.15s ease;
     }
 
-    .gallery-dl-card:hover {
-      transform: translateY(-4px);
-      border-color: var(--accent);
+    .dl-arrow-link:hover {
+      transform: translateY(-2px);
     }
 
-    .gallery-dl-thumb {
+    /* Gallery items with download arrow only (no image filenames) */
+    .gallery-arrow-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 18px;
+      margin: 14px auto 24px auto;
+    }
+
+    .gallery-arrow-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px;
+    }
+
+    .gallery-arrow-thumb {
       width: 100%;
       height: 175px;
-      border-radius: 10px;
-      background: var(--accent-soft);
       display: flex;
       align-items: center;
       justify-content: center;
       overflow: hidden;
-      margin-bottom: 10px;
+      border-radius: 10px;
+      background: var(--accent-soft);
     }
 
-    .gallery-dl-thumb img {
+    .gallery-arrow-thumb img {
       max-width: 100%;
       max-height: 100%;
       object-fit: contain;
       display: block;
     }
 
-    .gallery-dl-caption {
-      font-size: 0.85rem;
-      font-weight: 700;
-      color: var(--accent);
-      word-break: break-word;
-    }
-
-    /* Distinct colour for Contact Us section on Home page */
-    .contact-card {
-      background-color: var(--contact-bg);
-      border: 1.5px solid var(--contact-border);
-      border-top: 5px solid var(--contact-accent);
-      border-radius: 14px;
-      padding: 18px 20px;
-      color: var(--text-main);
-      text-align: center;
-      box-shadow: var(--shadow-soft);
-    }
-
-    .contact-title {
-      color: var(--contact-accent);
+    .arrow-dl-btn {
+      text-decoration: none;
+      color: var(--heading-color);
+      background: var(--accent-soft);
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 1.05rem;
       font-weight: 800;
-      font-size: 1.04rem;
+      line-height: 1;
+      transition: transform 0.15s ease;
+    }
+
+    .arrow-dl-btn:hover {
+      transform: scale(1.08);
+    }
+
+    /* Deeper darker Contact Us section at bottom of Home page */
+    .contact-us-band {
+      width: 100%;
+      background: var(--contact-bg);
+      border-top: 2px solid var(--contact-border);
+      padding: 36px 20px 44px 20px;
+      margin-top: 32px;
+      text-align: center;
+    }
+
+    .contact-us-inner {
+      max-width: 1040px;
+      margin: 0 auto;
+    }
+
+    .contact-us-title {
+      font-family: "Cinzel", Georgia, serif;
+      color: var(--contact-heading);
+      font-size: 1.55rem;
+      font-weight: 800;
+      margin: 0 0 20px 0;
+      letter-spacing: 0.04em;
+    }
+
+    .contact-columns {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 20px;
+      text-align: center;
+    }
+
+    .contact-col-label {
+      font-family: "Cormorant Garamond", Georgia, serif;
+      color: var(--contact-heading);
+      font-size: 1.2rem;
+      font-weight: 700;
       display: block;
       margin-bottom: 6px;
     }
 
-    .muted-text {
-      color: var(--text-muted);
-      font-size: 0.92rem;
-      display: block;
-    }
-
-    .dl-btn {
-      display: inline-block;
-      margin-top: 10px;
-      padding: 8px 14px;
-      border-radius: 8px;
-      background: var(--accent);
-      color: #ffffff;
-      text-decoration: none;
-      font-weight: 700;
-      font-size: 0.88rem;
-    }
-
-    @media (max-width: 600px) {
-      .committee-row-card {
+    @media (max-width: 650px) {
+      .nav-spacer {
+        display: none;
+      }
+      .top-nav-bar {
+        justify-content: space-between;
+      }
+      .committee-row {
         flex-direction: column-reverse;
         text-align: center;
       }
-      .committee-info h3 {
+      .committee-text {
         text-align: center;
       }
     }
@@ -718,26 +673,24 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 </head>
 <body class="{{ 'light-theme' if theme == 'Light' else '' }}">
   <nav class="top-nav-bar" aria-label="Primary Navigation">
+    <div class="nav-spacer"></div>
     <div class="page-tabs">
       {% for p in pages %}
         <a class="page-tab-link {{ 'active' if p == page else '' }}"
            href="/?page={{ p | urlencode }}&theme={{ theme }}">{{ p }}</a>
       {% endfor %}
     </div>
-    <div class="theme-switch-group">
+    <div class="extreme-right-theme">
       <button type="button"
-              class="theme-btn {{ 'active' if theme == 'Dark' else '' }}"
-              onclick="setTheme('Dark')">Dark</button>
-      <button type="button"
-              class="theme-btn {{ 'active' if theme == 'Light' else '' }}"
-              onclick="setTheme('Light')">Light</button>
+              class="theme-opposite-btn"
+              onclick="toggleTheme()">Theme</button>
     </div>
   </nav>
 
   <div class="container">
-    <div class="hero-title-wrap">
+    <header class="hero-header">
       <div>
-        <svg width="82" height="56" viewBox="0 0 92 64" fill="none" xmlns="http://www.w3.org/2000/svg" class="zoo-float" aria-label="Zoology emblem">
+        <svg width="80" height="54" viewBox="0 0 92 64" fill="none" xmlns="http://www.w3.org/2000/svg" class="zoo-float" aria-label="Zoology emblem">
           <path d="M46 32C36 16 14 10 10 24C7 34 22 40 46 32Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="2"/>
           <path d="M46 32C56 16 78 10 82 24C85 34 70 40 46 32Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="2"/>
           <path d="M46 32C34 34 20 44 26 53C31 60 42 48 46 32Z" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="2"/>
@@ -749,166 +702,134 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           <circle cx="68" cy="25" r="3.5" fill="currentColor" fill-opacity="0.75"/>
         </svg>
       </div>
-      <div>
-        <h1>{{ org_title }}</h1>
-        <p class="hero-reg">{{ org_reg }}</p>
-        <p class="hero-loc">{{ org_loc }}</p>
-      </div>
-    </div>
+      <h1>{{ org_title }}</h1>
+      <p class="hero-reg">{{ org_reg }}</p>
+      <p class="hero-loc">{{ org_loc }}</p>
+    </header>
 
     {% if page == "Home" %}
       {% if gallery_items %}
       <div class="auto-scroll-wrapper" aria-label="Auto-scrolling gallery from ZIP archives">
         <div class="auto-scroll-track" style="animation-duration: {{ gallery_duration }}s;">
-          {% for uri, name in gallery_items + gallery_items %}
+          {% for uri, _ in gallery_items + gallery_items %}
             <div class="scroll-slide-card">
-              <img src="{{ uri }}" alt="{{ name }}" title="{{ name }}" />
+              <img src="{{ uri }}" alt="Alumni memory" />
             </div>
           {% endfor %}
         </div>
       </div>
       {% endif %}
 
-      <div class="zoo-divider"><span class="role-badge" style="margin:0;">🔬 Vision of AAZ</span></div>
-      <div class="blue-card" style="max-width: 960px; margin: 0 auto 18px auto;">
-        <h3>Vision of AAZ</h3>
-        <p>{{ vision_text }}</p>
-      </div>
+      <h2 class="section-header">Vision of AAZ</h2>
+      <p class="body-copy">{{ vision_text }}</p>
 
-      <div class="zoo-divider"><span class="role-badge" style="margin:0;">🔬 Mission of AAZ</span></div>
-      <div class="blue-card" style="max-width: 960px; margin: 0 auto 16px auto;">
-        <h3>Mission of AAZ</h3>
-        <p>{{ mission_intro }}</p>
-      </div>
+      <h2 class="section-header">Mission of AAZ</h2>
+      <p class="muted-copy">{{ mission_intro }}</p>
+      {% for item in mission_pillars %}
+        <h3 class="pillar-heading">{{ item.title }}</h3>
+        <p class="body-copy">{{ item.detail }}</p>
+      {% endfor %}
 
-      <div class="grid-3">
-        {% for item in mission_pillars %}
-          <div class="mission-card">
-            <h4>{{ item.title }}</h4>
-            <p>{{ item.detail }}</p>
-          </div>
-        {% endfor %}
-      </div>
-
-      <div class="zoo-divider"><span class="role-badge" style="margin:0;">🔬 Who's Who</span></div>
+      <h2 class="section-header">Who's Who</h2>
       <div class="committee-stack">
         {% for member in committee %}
-          <div class="committee-row-card">
-            <div class="committee-info">
-              <span class="role-badge">{{ member.role }}</span>
-              <h3>{{ member.name }}</h3>
-              <span class="muted-text" style="text-align:inherit; margin-bottom:4px;">{{ member.details }}</span>
-              <span class="muted-text" style="text-align:inherit;">{{ member.email }}</span>
+          <div class="committee-row">
+            <div class="committee-text">
+              <span class="committee-role">{{ member.role }}</span>
+              <h3 class="committee-name">{{ member.name }}</h3>
+              <p class="muted-copy" style="text-align:inherit; margin:0 0 3px 0;">{{ member.details }}</p>
+              <p class="muted-copy" style="text-align:inherit; margin:0;">{{ member.email }}</p>
             </div>
             <div class="committee-frame">
-              <img src="{{ member.photo_uri }}" alt="{{ member.role }} — {{ member.name }}" />
+              <img src="{{ member.photo_uri }}" alt="{{ member.role }}" />
             </div>
           </div>
         {% endfor %}
-      </div>
-
-      <div class="zoo-divider"><span class="role-badge" style="margin:0;">🔬 Contact Us</span></div>
-      <div class="grid-3">
-        <div class="contact-card">
-          <span class="contact-title">{{ org_title }}</span>
-          <span class="muted-text">{{ org_reg }}</span>
-        </div>
-        <div class="contact-card">
-          <span class="contact-title">Address</span>
-          <span class="muted-text">{{ contact.address }}</span>
-        </div>
-        <div class="contact-card">
-          <span class="contact-title">Contact</span>
-          <span class="muted-text">Email: {{ contact.email }}<br/>Phone: {{ contact.phone }}</span>
-        </div>
       </div>
 
     {% elif page == "Alumni Corner" %}
-      <h2>Alumni Corner</h2>
-      <div class="zoo-divider"><span class="role-badge" style="margin:0;">🔬 Notable Alumni</span></div>
-      <div class="grid-3">
-        {% for alum in notable_alumni %}
-          <div class="blue-card">
-            <span class="role-badge">Distinguished Alumnus/Alumna</span><br/>
-            <strong>{{ alum.name }}</strong><br/>
-            <span>{{ alum.position }}</span><br/>
-            <span class="muted-text">{{ alum.email }}</span>
-          </div>
-        {% endfor %}
-      </div>
+      <h2 class="section-header">Notable Alumni</h2>
+      {% for alum in notable_alumni %}
+        <div class="item-block">
+          <h3 class="pillar-heading">{{ alum.name }}</h3>
+          <p class="body-copy" style="margin-bottom:4px;">{{ alum.position }}</p>
+          <p class="muted-copy">{{ alum.email }}</p>
+        </div>
+      {% endfor %}
 
-      <div class="zoo-divider"><span class="role-badge" style="margin:0;">🔬 Year-by-Year Alumni Directory (PDF)</span></div>
-      <div class="grid-2">
-        {% for item in alumni_pdfs %}
-          <div class="blue-card">
-            <strong>{{ item.year }}</strong><br/>
-            <span class="muted-text">Student Names &amp; Email IDs</span>
-            {% if item.exists %}
-              <a class="dl-btn" href="/pdf/{{ item.filename }}">Download {{ item.year }} PDF</a>
-            {% else %}
-              <span class="muted-text" style="margin-top:8px;">Add <code>pdfs/{{ item.filename }}</code> to enable download.</span>
-            {% endif %}
-          </div>
-        {% endfor %}
-      </div>
+      <h2 class="section-header">Year-by-Year Alumni Directory</h2>
+      {% for item in alumni_pdfs %}
+        <div class="item-block">
+          <h3 class="pillar-heading">{{ item.year }}</h3>
+          <p class="muted-copy" style="margin-bottom:4px;">Student Names &amp; Email IDs</p>
+          {% if item.exists %}
+            <a class="dl-arrow-link" href="/pdf/{{ item.filename }}" title="Download PDF">⬇</a>
+          {% else %}
+            <p class="muted-copy">Add <code>pdfs/{{ item.filename }}</code> to enable download.</p>
+          {% endif %}
+        </div>
+      {% endfor %}
 
     {% elif page == "Magazines & Gallery" %}
-      <h2>Magazines &amp; Gallery</h2>
+      <h2 class="section-header">Magazines</h2>
+      {% for mag in magazines %}
+        <div class="item-block">
+          <h3 class="pillar-heading">{{ mag.title }}</h3>
+          <p class="body-copy" style="margin-bottom:4px;">{{ mag.subtitle }}</p>
+          {% if mag.exists %}
+            <a class="dl-arrow-link" href="/pdf/{{ mag.filename }}" title="Download Magazine">⬇</a>
+          {% else %}
+            <p class="muted-copy">Add <code>pdfs/{{ mag.filename }}</code> to enable download.</p>
+          {% endif %}
+        </div>
+      {% endfor %}
 
-      <div class="zoo-divider"><span class="role-badge" style="margin:0;">🔬 Magazines</span></div>
-      <div class="grid-2">
-        {% for mag in magazines %}
-          <div class="blue-card">
-            <h3>{{ mag.title }}</h3>
-            <p style="margin-bottom:8px;">{{ mag.subtitle }}</p>
-            {% if mag.exists %}
-              <a class="dl-btn" href="/pdf/{{ mag.filename }}">Download Magazine PDF</a>
-            {% else %}
-              <span class="muted-text" style="margin-top:8px;">Add <code>pdfs/{{ mag.filename }}</code> to enable download.</span>
-            {% endif %}
-          </div>
-        {% endfor %}
-      </div>
-
-      <div class="zoo-divider"><span class="role-badge" style="margin:0;">🔬 Gallery (Click Any Image to Download)</span></div>
+      <h2 class="section-header">Gallery</h2>
       {% if gallery_items %}
-        <div class="download-gallery-grid">
+        <div class="gallery-arrow-grid">
           {% for uri, name in gallery_items %}
-            <a class="gallery-dl-card" href="{{ uri }}" download="{{ name }}" title="Click to download {{ name }}">
-              <div class="gallery-dl-thumb">
-                <img src="{{ uri }}" alt="{{ name }}" />
+            <div class="gallery-arrow-item">
+              <div class="gallery-arrow-thumb">
+                <img src="{{ uri }}" alt="Gallery image" />
               </div>
-              <div class="gallery-dl-caption">⬇ Download {{ name }}</div>
-            </a>
+              <a class="arrow-dl-btn" href="{{ uri }}" download="{{ name }}" title="Download image">⬇</a>
+            </div>
           {% endfor %}
         </div>
       {% else %}
-        <div class="blue-card">
-          <p>No images found in ZIP archives yet.</p>
-        </div>
+        <p class="muted-copy">No images found in ZIP archives yet.</p>
       {% endif %}
     {% endif %}
-
-    <div style="display:flex; justify-content:center; align-items:center; gap:18px; padding:10px 0;">
-      <svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" class="zoo-pulse">
-        <circle cx="14" cy="14" r="10" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 3"/>
-        <circle cx="14" cy="14" r="4" fill="currentColor"/>
-      </svg>
-      <svg width="160" height="26" viewBox="0 0 160 26" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M4 13C24 2 44 24 64 13C84 2 104 24 124 13C136 6 146 10 156 13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity="0.75"/>
-        <path d="M4 13C24 24 44 2 64 13C84 24 104 2 124 13C136 20 146 16 156 13" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" stroke-linecap="round" opacity="0.55"/>
-      </svg>
-      <svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" class="zoo-float">
-        <path d="M6 16C10 9 18 9 22 16C18 21 10 21 6 16Z" stroke="currentColor" stroke-width="1.6"/>
-        <circle cx="14" cy="15" r="2.5" fill="currentColor"/>
-      </svg>
-    </div>
   </div>
 
+  {% if page == "Home" %}
+  <section class="contact-us-band" aria-label="Contact Us">
+    <div class="contact-us-inner">
+      <h2 class="contact-us-title">Contact Us</h2>
+      <div class="contact-columns">
+        <div>
+          <span class="contact-col-label">{{ org_title }}</span>
+          <p class="muted-copy">{{ org_reg }}</p>
+        </div>
+        <div>
+          <span class="contact-col-label">Address</span>
+          <p class="muted-copy">{{ contact.address }}</p>
+        </div>
+        <div>
+          <span class="contact-col-label">Contact</span>
+          <p class="muted-copy">Email: {{ contact.email }}<br/>Phone: {{ contact.phone }}</p>
+        </div>
+      </div>
+    </div>
+  </section>
+  {% endif %}
+
   <script>
-    function setTheme(mode) {
+    function toggleTheme() {
       const url = new URL(window.location.href);
-      url.searchParams.set("theme", mode);
+      const current = url.searchParams.get("theme") || "Dark";
+      const next = current === "Light" ? "Dark" : "Light";
+      url.searchParams.set("theme", next);
       window.location.href = url.toString();
     }
   </script>
