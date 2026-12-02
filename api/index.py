@@ -20,7 +20,7 @@ ZIP_FILENAMES = [
     "WhatsApp Unknown 2026-11-18 at 13.03.49.zip",
 ]
 
-GITHUB_RAW_ZIP_BASE = "https://raw.githubusercontent.com/SristiSarkarMCKV/WBSU-website/main/Images"
+GITHUB_RAW_ZIP_BASE = "https://raw.githubusercontent.com/SristiSarkarMCKV/AAZ-WBSU/main/Images"
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 
 # --- 2. WEBSITE DATA ---
@@ -203,7 +203,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       text-align: center;
     }
 
-    /* Top-right MENU button (<MENU / MENU>) with 10px padding */
     .menu-toggle-btn {
       position: fixed;
       top: 16px;
@@ -226,7 +225,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       background-color: var(--menu-btn-hover);
     }
 
-    /* Floating overlay box over current page content */
     .menu-overlay {
       display: none;
       position: fixed;
@@ -294,7 +292,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       color: #ffffff;
     }
 
-    /* Animations */
     @keyframes floatSpecimen {
       0%, 100% { transform: translateY(0px) rotate(0deg); }
       50% { transform: translateY(-7px) rotate(2.5deg); }
@@ -731,6 +728,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
 
 @app.route("/")
+@app.route("/api/index")
 def home():
     page = request.args.get("page", "Cover Page")
     if page not in PAGES:
