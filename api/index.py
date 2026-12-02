@@ -26,7 +26,9 @@ IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 # --- 2. WEBSITE DATA ---
 PAGES = ["Home", "Alumni Corner", "Magazines & Gallery"]
 
-ORG_TITLE = "ALUMNI ASSOCIATION OF ZOOLOGY/nWEST BENGAL STATE UNIVERSITY"
+ORG_TITLE_LINE_1 = "ALUMNI ASSOCIATION OF ZOOLOGY"
+ORG_TITLE_LINE_2 = "WEST BENGAL STATE UNIVERSITY"
+ORG_TITLE_FULL = f"{ORG_TITLE_LINE_1} {ORG_TITLE_LINE_2}"
 ORG_REG = "Estd. 2019, WB ACT XXVI of 1961, No. S0003817 of 2018-2019"
 ORG_LOC = "Berunanpukuria, P.O. – Malikapur, Barasat, PIN - 700126"
 
@@ -272,7 +274,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       transition: background 0.25s ease, color 0.25s ease;
     }
 
-    /* Top bar: page links centered/left, Theme button pinned on extreme right */
     .top-nav-bar {
       position: sticky;
       top: 0;
@@ -350,7 +351,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     .container {
       max-width: 1120px;
       margin: 0 auto;
-      padding: 28px 22px 36px 22px;
+      padding: 36px 22px 54px 22px;
       text-align: center;
     }
 
@@ -370,25 +371,35 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     .hero-header {
-      margin: 0 auto 24px auto;
+      margin: 0 auto 44px auto;
       max-width: 980px;
       text-align: center;
     }
 
-    .hero-header h1 {
+    .hero-title-main {
       font-family: "Cinzel", Georgia, serif;
       color: var(--heading-color);
       font-size: 1.95rem;
       font-weight: 800;
-      margin: 8px 0 8px 0;
+      margin: 10px 0 4px 0;
       line-height: 1.25;
       letter-spacing: 0.04em;
+    }
+
+    .hero-title-sub {
+      font-family: "Cinzel", Georgia, serif;
+      color: var(--heading-color);
+      font-size: 1.45rem;
+      font-weight: 700;
+      margin: 0 0 10px 0;
+      line-height: 1.3;
+      letter-spacing: 0.05em;
     }
 
     .hero-reg {
       font-family: "Cormorant Garamond", Georgia, serif;
       color: var(--subheading-color);
-      font-size: 1.22rem;
+      font-size: 1.2rem;
       font-weight: 700;
       font-style: italic;
       margin: 0 0 4px 0;
@@ -403,9 +414,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     .section-header {
       font-family: "Cinzel", Georgia, serif;
       color: var(--heading-color);
-      font-size: 1.55rem;
+      font-size: 1.58rem;
       font-weight: 700;
-      margin: 34px 0 14px 0;
+      margin: 56px 0 20px 0;
       letter-spacing: 0.04em;
       text-align: center;
     }
@@ -413,27 +424,27 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     .pillar-heading {
       font-family: "Cormorant Garamond", Georgia, serif;
       color: var(--subheading-color);
-      font-size: 1.32rem;
+      font-size: 1.34rem;
       font-weight: 700;
-      margin: 18px 0 6px 0;
+      margin: 26px 0 8px 0;
       text-align: center;
     }
 
     .body-copy {
       max-width: 900px;
-      margin: 0 auto 14px auto;
+      margin: 0 auto 18px auto;
       color: var(--text-main);
       font-size: 1rem;
-      line-height: 1.75;
+      line-height: 1.78;
       text-align: center;
     }
 
     .muted-copy {
       max-width: 900px;
-      margin: 0 auto 10px auto;
+      margin: 0 auto 16px auto;
       color: var(--text-muted);
       font-size: 0.96rem;
-      line-height: 1.65;
+      line-height: 1.68;
       text-align: center;
     }
 
@@ -441,8 +452,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     .auto-scroll-wrapper {
       width: 100%;
       overflow: hidden;
-      padding: 10px 0;
-      margin: 0 auto 24px auto;
+      padding: 12px 0;
+      margin: 0 auto 44px auto;
     }
 
     .auto-scroll-track {
@@ -479,45 +490,22 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       border-radius: 10px;
     }
 
-    /* Committee members lined up one below the other */
+    /* Committee members lined up one below the other: image LEFT, details RIGHT */
     .committee-stack {
       max-width: 780px;
-      margin: 0 auto 28px auto;
+      margin: 0 auto 44px auto;
       display: flex;
       flex-direction: column;
-      gap: 20px;
+      gap: 28px;
     }
 
     .committee-row {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 20px;
-      padding: 12px 16px;
+      justify-content: flex-start;
+      gap: 24px;
+      padding: 10px 14px;
       text-align: left;
-    }
-
-    .committee-text {
-      flex: 1;
-    }
-
-    .committee-role {
-      font-family: "Cinzel", Georgia, serif;
-      color: var(--subheading-color);
-      font-size: 0.9rem;
-      font-weight: 700;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
-      display: block;
-      margin-bottom: 4px;
-    }
-
-    .committee-name {
-      font-family: "Cormorant Garamond", Georgia, serif;
-      color: var(--heading-color);
-      font-size: 1.45rem;
-      font-weight: 700;
-      margin: 0 0 4px 0;
     }
 
     .committee-frame {
@@ -539,16 +527,40 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       display: block;
     }
 
+    .committee-text {
+      flex: 1;
+      text-align: left;
+    }
+
+    .committee-role {
+      font-family: "Cinzel", Georgia, serif;
+      color: var(--subheading-color);
+      font-size: 0.9rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .committee-name {
+      font-family: "Cormorant Garamond", Georgia, serif;
+      color: var(--heading-color);
+      font-size: 1.45rem;
+      font-weight: 700;
+      margin: 0 0 4px 0;
+    }
+
     /* Independent list items (Alumni Corner & Magazines) */
     .item-block {
       max-width: 820px;
-      margin: 0 auto 18px auto;
+      margin: 0 auto 28px auto;
       text-align: center;
     }
 
     .dl-arrow-link {
       display: inline-block;
-      margin-top: 6px;
+      margin-top: 8px;
       padding: 8px 14px;
       border-radius: 8px;
       background: var(--accent-soft);
@@ -567,8 +579,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     .gallery-arrow-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 18px;
-      margin: 14px auto 24px auto;
+      gap: 24px;
+      margin: 20px auto 44px auto;
     }
 
     .gallery-arrow-item {
@@ -576,7 +588,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 8px;
+      gap: 10px;
       padding: 10px;
     }
 
@@ -619,8 +631,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       width: 100%;
       background: var(--contact-bg);
       border-top: 2px solid var(--contact-border);
-      padding: 36px 20px 44px 20px;
-      margin-top: 32px;
+      padding: 44px 20px 52px 20px;
+      margin-top: 56px;
       text-align: center;
     }
 
@@ -632,16 +644,16 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     .contact-us-title {
       font-family: "Cinzel", Georgia, serif;
       color: var(--contact-heading);
-      font-size: 1.55rem;
+      font-size: 1.58rem;
       font-weight: 800;
-      margin: 0 0 20px 0;
+      margin: 0 0 24px 0;
       letter-spacing: 0.04em;
     }
 
     .contact-columns {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-      gap: 20px;
+      gap: 24px;
       text-align: center;
     }
 
@@ -662,7 +674,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         justify-content: space-between;
       }
       .committee-row {
-        flex-direction: column-reverse;
+        flex-direction: column;
         text-align: center;
       }
       .committee-text {
@@ -702,7 +714,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           <circle cx="68" cy="25" r="3.5" fill="currentColor" fill-opacity="0.75"/>
         </svg>
       </div>
-      <h1>{{ org_title }}</h1>
+      <h1 class="hero-title-main">{{ org_title_line_1 }}</h1>
+      <p class="hero-title-sub">{{ org_title_line_2 }}</p>
       <p class="hero-reg">{{ org_reg }}</p>
       <p class="hero-loc">{{ org_loc }}</p>
     </header>
@@ -726,7 +739,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       <h2 class="section-header">Mission of AAZ</h2>
       <p class="muted-copy">{{ mission_intro }}</p>
       {% for item in mission_pillars %}
-        <h3 class="pillar-heading">{{ item.title }}</h3>
+        <h3 class="pillar-heading">{{ loop.index }}. {{ item.title }}</h3>
         <p class="body-copy">{{ item.detail }}</p>
       {% endfor %}
 
@@ -734,14 +747,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       <div class="committee-stack">
         {% for member in committee %}
           <div class="committee-row">
+            <div class="committee-frame">
+              <img src="{{ member.photo_uri }}" alt="{{ member.role }}" />
+            </div>
             <div class="committee-text">
               <span class="committee-role">{{ member.role }}</span>
               <h3 class="committee-name">{{ member.name }}</h3>
               <p class="muted-copy" style="text-align:inherit; margin:0 0 3px 0;">{{ member.details }}</p>
               <p class="muted-copy" style="text-align:inherit; margin:0;">{{ member.email }}</p>
-            </div>
-            <div class="committee-frame">
-              <img src="{{ member.photo_uri }}" alt="{{ member.role }}" />
             </div>
           </div>
         {% endfor %}
@@ -808,7 +821,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       <h2 class="contact-us-title">Contact Us</h2>
       <div class="contact-columns">
         <div>
-          <span class="contact-col-label">{{ org_title }}</span>
+          <span class="contact-col-label">{{ org_title_full }}</span>
           <p class="muted-copy">{{ org_reg }}</p>
         </div>
         <div>
@@ -880,7 +893,9 @@ def home():
         page=page,
         pages=PAGES,
         theme=theme,
-        org_title=ORG_TITLE,
+        org_title_line_1=ORG_TITLE_LINE_1,
+        org_title_line_2=ORG_TITLE_LINE_2,
+        org_title_full=ORG_TITLE_FULL,
         org_reg=ORG_REG,
         org_loc=ORG_LOC,
         vision_text=VISION_TEXT,
