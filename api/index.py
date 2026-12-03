@@ -247,7 +247,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --bottom-bar-bg: #010409;
       --bottom-bar-text: #8ab4dc;
       --loader-bg: #051121;
-      --logo-blend: screen;
+      --logo-blend: lighten;
     }
 
     /* Light Theme */
@@ -270,7 +270,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --bottom-bar-bg: #5889bf;
       --bottom-bar-text: #061d36;
       --loader-bg: #d9ecff;
-      --logo-blend: normal;
+      --logo-blend: multiply;
     }
 
     * {
@@ -288,8 +288,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       transition: background 0.25s ease, color 0.25s ease;
     }
 
-    /* Fullscreen theme-based loading video overlay */
-    .loading-video-screen {
+    /* Initial website-opening video overlay only */
+    .opening-video-screen {
       position: fixed;
       inset: 0;
       z-index: 20000;
@@ -301,12 +301,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       transition: opacity 0.35s ease;
     }
 
-    .loading-video-screen.hidden {
+    .opening-video-screen.hidden {
+      display: none;
       opacity: 0;
       pointer-events: none;
     }
 
-    .loading-video-screen video {
+    .opening-video-screen video {
       width: 100%;
       height: 100%;
       object-fit: cover;
@@ -393,38 +394,34 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       text-align: center;
     }
 
-    @keyframes floatSpecimen {
-      0%, 100% { transform: translateY(0px) rotate(0deg); }
-      50% { transform: translateY(-6px) rotate(1.5deg); }
-    }
-
     @keyframes scrollAcrossScreen {
       0% { transform: translateX(0%); }
       100% { transform: translateX(-50%); }
     }
 
-    .logo-transparent-stage {
+    .logo-fixed-stage {
       background: transparent;
       border: none;
       box-shadow: none;
       padding: 0;
-      margin: 0 auto 8px auto;
+      margin: 0 auto 12px auto;
       display: flex;
       align-items: center;
       justify-content: center;
     }
 
     .top-logo-img {
-      height: 108px;
+      height: 118px;
       width: auto;
-      max-width: 300px;
+      max-width: 320px;
       background: transparent !important;
       border: none !important;
       box-shadow: none !important;
       mix-blend-mode: var(--logo-blend);
       object-fit: contain;
-      animation: floatSpecimen 5.5s ease-in-out infinite;
       display: block;
+      animation: none !important;
+      transform: none !important;
     }
 
     .hero-header {
@@ -809,9 +806,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   </style>
 </head>
 <body class="{{ 'light-theme' if theme == 'Light' else '' }}">
-  <!-- Theme-based loading video overlay -->
-  <div id="loadingScreen" class="loading-video-screen" aria-hidden="true">
-    <video id="loadingVideo" autoplay muted loop playsinline preload="auto">
+  <!-- Website-opening video (runs only when website is opened) -->
+  <div id="openingVideoScreen" class="opening-video-screen hidden" aria-hidden="true">
+    <video id="openingVideo" autoplay muted playsinline preload="auto">
       <source src="{{ loading_video_url }}" type="video/mp4" />
     </video>
   </div>
@@ -833,8 +830,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
   <div class="container">
     <header class="hero-header">
-      <div class="logo-transparent-stage">
-        <img src="{{ logo_uri }}" alt="AAZ Transparent Logo" class="top-logo-img" />
+      <div class="logo-fixed-stage">
+        <img src="{{ logo_uri }}" alt="AAZ Logo" class="top-logo-img" />
       </div>
       <h1 class="hero-title-line">{{ org_title_line_1 }}</h1>
       <h2 class="hero-title-line">{{ org_title_line_2 }}</h2>
@@ -972,57 +969,42 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   </footer>
 
   <script>
-    function hideLoadingScreen() {
-      const loader = document.getElementById("loadingScreen");
-      if (loader) {
-        loader.classList.add("hidden");
+    function hideOpeningScreen() {
+      const screen = document.getElementById("openingVideoScreen");
+      if (screen) {
+        screen.classList.add("hidden");
       }
     }
 
-    function showLoadingScreen() {
-      const loader = document.getElementById("loadingScreen");
-      if (loader) {
-        loader.classList.remove("hidden");
-      }
-      const vid = document.getElementById("loadingVideo");
-      if (vid) {
-        vid.currentTime = 0;
-        vid.play().catch(function () {});
-      }
-    }
-
-    (function initLoadingVideo() {
-      const vid = document.getElementById("loadingVideo");
-      if (!vid) {
-        setTimeout(hideLoadingScreen, 500);
+    (function runOpeningVideoOncePerSession() {
+      const hasOpened = sessionStorage.getItem("aaz_site_opened");
+      if (hasOpened) {
+        hideOpeningScreen();
         return;
       }
 
-      const playPromise = vid.play();
-      if (playPromise !== undefined) {
-        playPromise.then(function () {
-          setTimeout(hideLoadingScreen, 1200);
-        }).catch(function () {
-          hideLoadingScreen();
+      sessionStorage.setItem("aaz_site_opened", "1");
+      const screen = document.getElementById("openingVideoScreen");
+      const vid = document.getElementById("openingVideo");
+      if (!screen || !vid) {
+        return;
+      }
+
+      screen.classList.remove("hidden");
+      vid.addEventListener("ended", hideOpeningScreen);
+      vid.addEventListener("error", hideOpeningScreen);
+
+      const p = vid.play();
+      if (p !== undefined) {
+        p.catch(function () {
+          hideOpeningScreen();
         });
       }
 
-      vid.addEventListener("error", function () {
-        hideLoadingScreen();
-      });
-
-      setTimeout(hideLoadingScreen, 2500);
+      setTimeout(hideOpeningScreen, 5000);
     })();
 
-    document.addEventListener("click", function (e) {
-      const link = e.target.closest("a.page-tab-link");
-      if (link && link.href && !link.target) {
-        showLoadingScreen();
-      }
-    });
-
     function toggleTheme() {
-      showLoadingScreen();
       const url = new URL(window.location.href);
       const current = url.searchParams.get("theme") || "Dark";
       const next = current === "Light" ? "Dark" : "Light";
