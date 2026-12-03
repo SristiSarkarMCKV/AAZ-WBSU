@@ -141,10 +141,22 @@ ALUMNI_PDFS = [
     {"year": "Batch of 2023", "filename": "alumni_2023.pdf"},
 ]
 
-MAGAZINE_FILES = [
-    "Onuronon,23.pdf",
-    "anuranan,2026_compressed.pdf",
-    "অনুরণন,২০২৫_compressed.pdf",
+MAGAZINE_ITEMS = [
+    {
+        "filename": "Onuronon,23.pdf",
+        "label": "Onuronon,23",
+        "url": "https://github.com/SristiSarkarMCKV/AAZ-WBSU/blob/main/Magazines/Onuronon%2C23.pdf",
+    },
+    {
+        "filename": "anuranan,2026_compressed.pdf",
+        "label": "anuranan,2026_compressed",
+        "url": "https://github.com/SristiSarkarMCKV/AAZ-WBSU/blob/main/Magazines/anuranan%2C2026_compressed.pdf",
+    },
+    {
+        "filename": "অনুরণন,২০২৫_compressed.pdf",
+        "label": "অনুরণন,২০২৫_compressed",
+        "url": "https://github.com/SristiSarkarMCKV/AAZ-WBSU/blob/main/Magazines/%E0%A6%85%E0%A6%A8%E0%A7%81%E0%A6%B0%E0%A6%A3%E0%A6%A8%2C%E0%A7%A8%E0%A7%A6%E0%A7%A8%E0%A7%AB_compressed.pdf",
+    },
 ]
 
 NOTABLE_ALUMNI = [
@@ -927,7 +939,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       <h2 class="section-header">Magazines</h2>
       <div class="magazine-grid">
         {% for mag in magazines %}
-          <a class="magazine-open-link" href="{{ mag.url }}" target="_blank" rel="noopener noreferrer">
+          <a class="magazine-open-link" href="{{ mag.url | safe }}" target="_blank" rel="noopener noreferrer">
             <div class="magazine-first-page-box">
               <div class="magazine-preview-inner">
                 <span class="magazine-badge">PDF MAGAZINE</span>
@@ -1102,20 +1114,6 @@ def home():
         for item in ALUMNI_PDFS
     ]
 
-    magazine_rows = []
-    for fname in MAGAZINE_FILES:
-        encoded_name = urllib.parse.quote(fname, safe=",")
-        local_mag = MAGAZINES_DIR / fname
-        if local_mag.exists():
-            mag_url = f"/magazine/{urllib.parse.quote(fname)}"
-        else:
-            mag_url = f"{GITHUB_BLOB_BASE}/Magazines/{encoded_name}"
-        magazine_rows.append({
-            "filename": fname,
-            "label": Path(fname).stem,
-            "url": mag_url,
-        })
-
     return render_template_string(
         HTML_TEMPLATE,
         page=page,
@@ -1136,7 +1134,7 @@ def home():
         committee=enriched_committee,
         notable_alumni=NOTABLE_ALUMNI,
         alumni_pdfs=pdf_rows,
-        magazines=magazine_rows,
+        magazines=MAGAZINE_ITEMS,
         contact=CONTACT_INFO,
     )
 
@@ -1146,8 +1144,10 @@ def open_magazine(filename):
     safe_name = Path(filename).name
     target = MAGAZINES_DIR / safe_name
     if not target.exists():
-        encoded_name = urllib.parse.quote(safe_name, safe=",")
-        return redirect(f"{GITHUB_BLOB_BASE}/Magazines/{encoded_name}", code=302)
+        for item in MAGAZINE_ITEMS:
+            if item["filename"] == safe_name:
+                return redirect(item["url"], code=302)
+        return redirect(f"{GITHUB_BLOB_BASE}/Magazines/{urllib.parse.quote(safe_name)}", code=302)
     return send_file(target, mimetype="application/pdf", as_attachment=False)
 
 
