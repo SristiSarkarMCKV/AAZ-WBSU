@@ -842,9 +842,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 <body class="{{ 'light-theme' if theme == 'Light' else '' }}">
   <!-- Website-opening video (runs only when website is opened) -->
   <div id="openingVideoScreen" class="opening-video-screen hidden" aria-hidden="true">
-    <video id="openingVideo" autoplay muted playsinline preload="auto">
-      <source src="{{ loading_video_url }}" type="video/mp4" />
-    </video>
+    <video id="openingVideo" autoplay muted playsinline preload="auto" src="{{ loading_video_url }}"></video>
   </div>
 
   <nav class="top-nav-bar" aria-label="Primary Navigation">
@@ -1022,25 +1020,33 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         return;
       }
 
-      sessionStorage.setItem("aaz_site_opened", "1");
       const screen = document.getElementById("openingVideoScreen");
       const vid = document.getElementById("openingVideo");
       if (!screen || !vid) {
         return;
       }
 
+      sessionStorage.setItem("aaz_site_opened", "1");
       screen.classList.remove("hidden");
+
       vid.addEventListener("ended", hideOpeningScreen);
       vid.addEventListener("error", hideOpeningScreen);
 
-      const p = vid.play();
-      if (p !== undefined) {
-        p.catch(function () {
-          hideOpeningScreen();
-        });
+      vid.addEventListener("canplay", function () {
+        const p = vid.play();
+        if (p !== undefined) {
+          p.catch(function () {
+            hideOpeningScreen();
+          });
+        }
+      }, { once: true });
+
+      const immediatePlay = vid.play();
+      if (immediatePlay !== undefined) {
+        immediatePlay.catch(function () {});
       }
 
-      setTimeout(hideOpeningScreen, 5000);
+      setTimeout(hideOpeningScreen, 8000);
     })();
 
     (function renderMagazineFirstPageThumbnails() {
@@ -1142,11 +1148,7 @@ def home():
     logo_uri = get_transparent_logo_uri()
 
     video_filename = "Light theme.mp4" if theme == "Light" else "Dark theme.mp4"
-    local_video = VIDEOS_DIR / video_filename
-    if local_video.exists():
-        loading_video_url = f"/video/{urllib.parse.quote(video_filename)}"
-    else:
-        loading_video_url = f"{GITHUB_RAW_BASE}/Videos/{urllib.parse.quote(video_filename)}"
+    loading_video_url = f"/video/{urllib.parse.quote(video_filename)}"
 
     gallery_items, gallery_duration = load_zip_gallery_items(seconds_per_image=4.0)
 
@@ -1236,9 +1238,10 @@ def open_magazine(filename):
 def serve_video(filename):
     safe_name = Path(filename).name
     target = VIDEOS_DIR / safe_name
-    if not target.exists():
-        return Response("Video not found", status=404)
-    return send_file(target, mimetype="video/mp4", as_attachment=False)
+    if target.exists():
+        return send_file(target, mimetype="video/mp4", as_attachment=False)
+    raw_url = f"{GITHUB_RAW_BASE}/Videos/{urllib.parse.quote(safe_name)}"
+    return redirect(raw_url, code=302)
 
 
 @app.route("/pdf/<filename>")
