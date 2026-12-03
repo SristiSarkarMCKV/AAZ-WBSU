@@ -5,7 +5,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
-from flask import Flask, Response, render_template_string, request, send_file
+from flask import Flask, Response, redirect, render_template_string, request, send_file
 
 app = Flask(__name__)
 
@@ -143,16 +143,19 @@ ALUMNI_PDFS = [
 MAGAZINE_ITEMS = [
     {
         "filename": "Onuronon,23.pdf",
+        "ascii_name": "Onuronon_23.pdf",
         "label": "Onuronon,23",
         "raw_url": "https://raw.githubusercontent.com/SristiSarkarMCKV/AAZ-WBSU/main/Magazines/Onuronon%2C23.pdf",
     },
     {
         "filename": "anuranan,2026_compressed.pdf",
+        "ascii_name": "anuranan_2026_compressed.pdf",
         "label": "anuranan,2026_compressed",
         "raw_url": "https://raw.githubusercontent.com/SristiSarkarMCKV/AAZ-WBSU/main/Magazines/anuranan%2C2026_compressed.pdf",
     },
     {
         "filename": "অনুরণন,২০২৫_compressed.pdf",
+        "ascii_name": "anuranan_2025_compressed.pdf",
         "label": "অনুরণন,২০২৫_compressed",
         "raw_url": "https://raw.githubusercontent.com/SristiSarkarMCKV/AAZ-WBSU/main/Magazines/%E0%A6%85%E0%A6%A8%E0%A7%81%E0%A6%B0%E0%A6%A3%E0%A6%A8%2C%E0%A7%A8%E0%A7%A6%E0%A7%A8%E0%A7%AB_compressed.pdf",
     },
@@ -176,9 +179,13 @@ _LOGO_CACHE: str | None = None
 
 def _fetch_bytes(local_path: Path, raw_url: str) -> bytes | None:
     if local_path.exists():
-        return local_path.read_bytes()
+        try:
+            return local_path.read_bytes()
+        except Exception:
+            pass
     try:
-        with urllib.request.urlopen(raw_url, timeout=15) as resp:
+        req = urllib.request.Request(raw_url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=15) as resp:
             return resp.read()
     except Exception:
         return None
@@ -1052,7 +1059,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           return;
         }
 
-        pdfjsLib.getDocument(pdfUrl).promise
+        pdfjsLib.getDocument({ url: pdfUrl, disableAutoFetch: true, disableStream: true }).promise
           .then(function (pdfDoc) {
             return pdfDoc.getPage(1);
           })
@@ -1197,20 +1204,23 @@ def view_magazine_inline(mag_idx: int):
         return Response("Magazine not found", status=404)
 
     item = MAGAZINE_ITEMS[mag_idx]
-    local_path = MAGAZINES_DIR / item["filename"]
-    pdf_bytes = _fetch_bytes(local_path, item["raw_url"])
-    if not pdf_bytes:
-        return Response("Magazine not found", status=404)
+    try:
+        local_path = MAGAZINES_DIR / item["filename"]
+        pdf_bytes = _fetch_bytes(local_path, item["raw_url"])
+        if not pdf_bytes:
+            return redirect(item["raw_url"], code=302)
 
-    return Response(
-        pdf_bytes,
-        status=200,
-        headers={
-            "Content-Type": "application/pdf",
-            "Content-Disposition": f'inline; filename="{item["filename"]}"',
-            "X-Content-Type-Options": "nosniff",
-        },
-    )
+        return Response(
+            pdf_bytes,
+            status=200,
+            headers={
+                "Content-Type": "application/pdf",
+                "Content-Disposition": f'inline; filename="{item["ascii_name"]}"',
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+    except Exception:
+        return redirect(item["raw_url"], code=302)
 
 
 @app.route("/magazine/<filename>")
