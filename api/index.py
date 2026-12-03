@@ -267,6 +267,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --bottom-bar-bg: #010409;
       --bottom-bar-text: #8ab4dc;
       --loader-bg: #051121;
+      --logo-filter: drop-shadow(0 0 14px rgba(154, 214, 255, 0.55)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.65));
     }
 
     /* Light Theme */
@@ -289,6 +290,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --bottom-bar-bg: #5889bf;
       --bottom-bar-text: #061d36;
       --loader-bg: #d9ecff;
+      --logo-filter: drop-shadow(0 4px 12px rgba(6, 37, 71, 0.35)) contrast(1.08);
     }
 
     * {
@@ -306,7 +308,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       transition: background 0.25s ease, color 0.25s ease;
     }
 
-    /* Initial website-opening video overlay only */
+    /* Website opening video screen shown first before page content */
     .opening-video-screen {
       position: fixed;
       inset: 0;
@@ -329,6 +331,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       width: 100%;
       height: 100%;
       object-fit: cover;
+    }
+
+    .main-site-wrapper {
+      display: block;
+    }
+
+    .main-site-wrapper.waiting-for-intro {
+      visibility: hidden;
     }
 
     .top-nav-bar {
@@ -421,21 +431,22 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       background: transparent;
       border: none;
       box-shadow: none;
-      padding: 0;
-      margin: 0 auto 12px auto;
+      padding: 6px 12px;
+      margin: 0 auto 14px auto;
       display: flex;
       align-items: center;
       justify-content: center;
     }
 
     .top-logo-img {
-      height: 124px;
+      height: 156px;
       width: auto;
-      max-width: 340px;
+      max-width: 420px;
       background: transparent !important;
       border: none !important;
       box-shadow: none !important;
       mix-blend-mode: normal !important;
+      filter: var(--logo-filter);
       object-fit: contain;
       display: block;
       animation: none !important;
@@ -840,213 +851,225 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   </style>
 </head>
 <body class="{{ 'light-theme' if theme == 'Light' else '' }}">
-  <!-- Website-opening video (runs only when website is opened) -->
+  <!-- First-open intro video screen: plays before showing page content -->
   <div id="openingVideoScreen" class="opening-video-screen hidden" aria-hidden="true">
     <video id="openingVideo" autoplay muted playsinline preload="auto" src="{{ loading_video_url }}"></video>
   </div>
 
-  <nav class="top-nav-bar" aria-label="Primary Navigation">
-    <div class="nav-spacer"></div>
-    <div class="page-tabs">
-      {% for p in pages %}
-        <a class="page-tab-link {{ 'active' if p == page else '' }}"
-           href="/?page={{ p | urlencode }}&theme={{ theme }}">{{ p }}</a>
-      {% endfor %}
-    </div>
-    <div class="extreme-right-theme">
-      <button type="button"
-              class="theme-opposite-btn"
-              onclick="toggleTheme()">Theme</button>
-    </div>
-  </nav>
-
-  <div class="container">
-    <header class="hero-header">
-      <div class="logo-fixed-stage">
-        <img src="{{ logo_uri }}" alt="AAZ Logo" class="top-logo-img" />
+  <div id="mainSiteContent" class="main-site-wrapper">
+    <nav class="top-nav-bar" aria-label="Primary Navigation">
+      <div class="nav-spacer"></div>
+      <div class="page-tabs">
+        {% for p in pages %}
+          <a class="page-tab-link {{ 'active' if p == page else '' }}"
+             href="/?page={{ p | urlencode }}&theme={{ theme }}">{{ p }}</a>
+        {% endfor %}
       </div>
-      <h1 class="hero-title-line">{{ org_title_line_1 }}</h1>
-      <h2 class="hero-title-line">{{ org_title_line_2 }}</h2>
-      <p class="hero-reg">{{ org_reg }}</p>
-      <p class="hero-loc">{{ org_loc }}</p>
-    </header>
+      <div class="extreme-right-theme">
+        <button type="button"
+                class="theme-opposite-btn"
+                onclick="toggleTheme()">Theme</button>
+      </div>
+    </nav>
 
-    {% if page == "Home" %}
-      {% if gallery_items %}
-      <div class="auto-scroll-wrapper" aria-label="Auto-scrolling gallery from ZIP archives">
-        <div class="auto-scroll-track" style="animation-duration: {{ gallery_duration }}s;">
-          {% for uri, _ in gallery_items + gallery_items %}
-            <div class="scroll-slide-card">
-              <img src="{{ uri }}" alt="Alumni memory" />
+    <div class="container">
+      <header class="hero-header">
+        <div class="logo-fixed-stage">
+          <img src="{{ logo_uri }}" alt="AAZ Logo" class="top-logo-img" />
+        </div>
+        <h1 class="hero-title-line">{{ org_title_line_1 }}</h1>
+        <h2 class="hero-title-line">{{ org_title_line_2 }}</h2>
+        <p class="hero-reg">{{ org_reg }}</p>
+        <p class="hero-loc">{{ org_loc }}</p>
+      </header>
+
+      {% if page == "Home" %}
+        {% if gallery_items %}
+        <div class="auto-scroll-wrapper" aria-label="Auto-scrolling gallery from ZIP archives">
+          <div class="auto-scroll-track" style="animation-duration: {{ gallery_duration }}s;">
+            {% for uri, _ in gallery_items + gallery_items %}
+              <div class="scroll-slide-card">
+                <img src="{{ uri }}" alt="Alumni memory" />
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+
+        <h2 class="section-header">Vision of AAZ</h2>
+        <p class="body-copy">{{ vision_text }}</p>
+
+        <h2 class="section-header">Mission of AAZ</h2>
+        <p class="muted-copy">{{ mission_intro }}</p>
+        {% for item in mission_pillars %}
+          <h3 class="pillar-heading">{{ loop.index }}. {{ item.title }}</h3>
+          <p class="body-copy">{{ item.detail }}</p>
+        {% endfor %}
+
+        <h2 class="section-header">Who's Who</h2>
+        <div class="committee-stack">
+          {% for member in committee %}
+            <div class="committee-row">
+              <div class="committee-frame">
+                <img src="{{ member.photo_uri }}" alt="{{ member.role }}" />
+              </div>
+              <div class="committee-text">
+                <span class="committee-role">{{ member.role }}</span>
+                <h3 class="committee-name">{{ member.name }}</h3>
+                <p class="muted-copy" style="text-align:inherit; margin:0 0 3px 0;">{{ member.details }}</p>
+                <p class="muted-copy" style="text-align:inherit; margin:0;">{{ member.email }}</p>
+              </div>
             </div>
           {% endfor %}
         </div>
-      </div>
-      {% endif %}
 
-      <h2 class="section-header">Vision of AAZ</h2>
-      <p class="body-copy">{{ vision_text }}</p>
-
-      <h2 class="section-header">Mission of AAZ</h2>
-      <p class="muted-copy">{{ mission_intro }}</p>
-      {% for item in mission_pillars %}
-        <h3 class="pillar-heading">{{ loop.index }}. {{ item.title }}</h3>
-        <p class="body-copy">{{ item.detail }}</p>
-      {% endfor %}
-
-      <h2 class="section-header">Who's Who</h2>
-      <div class="committee-stack">
-        {% for member in committee %}
-          <div class="committee-row">
-            <div class="committee-frame">
-              <img src="{{ member.photo_uri }}" alt="{{ member.role }}" />
-            </div>
-            <div class="committee-text">
-              <span class="committee-role">{{ member.role }}</span>
-              <h3 class="committee-name">{{ member.name }}</h3>
-              <p class="muted-copy" style="text-align:inherit; margin:0 0 3px 0;">{{ member.details }}</p>
-              <p class="muted-copy" style="text-align:inherit; margin:0;">{{ member.email }}</p>
-            </div>
+      {% elif page == "Alumni Corner" %}
+        <h2 class="section-header">Notable Alumni</h2>
+        {% for alum in notable_alumni %}
+          <div class="item-block">
+            <h3 class="pillar-heading">{{ alum.name }}</h3>
+            <p class="body-copy" style="margin-bottom:4px;">{{ alum.position }}</p>
+            <p class="muted-copy">{{ alum.email }}</p>
           </div>
         {% endfor %}
-      </div>
 
-    {% elif page == "Alumni Corner" %}
-      <h2 class="section-header">Notable Alumni</h2>
-      {% for alum in notable_alumni %}
-        <div class="item-block">
-          <h3 class="pillar-heading">{{ alum.name }}</h3>
-          <p class="body-copy" style="margin-bottom:4px;">{{ alum.position }}</p>
-          <p class="muted-copy">{{ alum.email }}</p>
-        </div>
-      {% endfor %}
-
-      <h2 class="section-header">Year-by-Year Alumni Directory</h2>
-      {% for item in alumni_pdfs %}
-        <div class="item-block">
-          <h3 class="pillar-heading">{{ item.year }}</h3>
-          <p class="muted-copy" style="margin-bottom:4px;">Student Names &amp; Email IDs</p>
-          {% if item.exists %}
-            <a class="dl-arrow-link" href="/pdf/{{ item.filename | urlencode }}" target="_blank" title="Open PDF">⬇</a>
-          {% else %}
-            <p class="muted-copy">Add <code>pdfs/{{ item.filename }}</code> to enable download.</p>
-          {% endif %}
-        </div>
-      {% endfor %}
-
-    {% elif page == "Magazines & Gallery" %}
-      <h2 class="section-header">Magazines</h2>
-      <div class="magazine-grid">
-        {% for mag in magazines %}
-          <a class="magazine-open-link"
-             href="{{ mag.open_url }}"
-             target="_blank"
-             rel="noopener noreferrer"
-             data-pdf-url="{{ mag.open_url }}">
-            <div class="magazine-first-page-box">
-              <canvas class="pdf-first-page-canvas"></canvas>
-              <span class="magazine-fallback-label">{{ mag.label }}</span>
-            </div>
-            <h3 class="pillar-heading" style="margin:4px 0 0 0;">{{ mag.label }}</h3>
-          </a>
+        <h2 class="section-header">Year-by-Year Alumni Directory</h2>
+        {% for item in alumni_pdfs %}
+          <div class="item-block">
+            <h3 class="pillar-heading">{{ item.year }}</h3>
+            <p class="muted-copy" style="margin-bottom:4px;">Student Names &amp; Email IDs</p>
+            {% if item.exists %}
+              <a class="dl-arrow-link" href="/pdf/{{ item.filename | urlencode }}" target="_blank" title="Open PDF">⬇</a>
+            {% else %}
+              <p class="muted-copy">Add <code>pdfs/{{ item.filename }}</code> to enable download.</p>
+            {% endif %}
+          </div>
         {% endfor %}
-      </div>
 
-      <h2 class="section-header">Gallery</h2>
-      {% if gallery_items %}
-        <div class="gallery-expand-grid">
-          {% for uri, _ in gallery_items %}
-            <button type="button"
-                    class="gallery-expand-btn"
-                    onclick="openFullscreenImage(this.dataset.src)"
-                    data-src="{{ uri }}"
-                    title="Click to expand fullscreen">
-              <div class="gallery-expand-thumb">
-                <img src="{{ uri }}" alt="Gallery image" oncontextmenu="return false;" />
+      {% elif page == "Magazines & Gallery" %}
+        <h2 class="section-header">Magazines</h2>
+        <div class="magazine-grid">
+          {% for mag in magazines %}
+            <a class="magazine-open-link"
+               href="{{ mag.open_url }}"
+               target="_blank"
+               rel="noopener noreferrer"
+               data-pdf-url="{{ mag.open_url }}">
+              <div class="magazine-first-page-box">
+                <canvas class="pdf-first-page-canvas"></canvas>
+                <span class="magazine-fallback-label">{{ mag.label }}</span>
               </div>
-            </button>
+              <h3 class="pillar-heading" style="margin:4px 0 0 0;">{{ mag.label }}</h3>
+            </a>
           {% endfor %}
         </div>
-      {% else %}
-        <p class="muted-copy">No images found in ZIP archives yet.</p>
+
+        <h2 class="section-header">Gallery</h2>
+        {% if gallery_items %}
+          <div class="gallery-expand-grid">
+            {% for uri, _ in gallery_items %}
+              <button type="button"
+                      class="gallery-expand-btn"
+                      onclick="openFullscreenImage(this.dataset.src)"
+                      data-src="{{ uri }}"
+                      title="Click to expand fullscreen">
+                <div class="gallery-expand-thumb">
+                  <img src="{{ uri }}" alt="Gallery image" oncontextmenu="return false;" />
+                </div>
+              </button>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="muted-copy">No images found in ZIP archives yet.</p>
+        {% endif %}
       {% endif %}
-    {% endif %}
-  </div>
+    </div>
 
-  <!-- Fullscreen Lightbox for Gallery Images -->
-  <div id="fullscreenModal" class="fullscreen-modal" onclick="closeFullscreenImage(event)">
-    <button type="button" class="close-modal-btn" onclick="hideModal()">✕</button>
-    <img id="fullscreenModalImg" src="" alt="Expanded view" oncontextmenu="return false;" />
-  </div>
+    <!-- Fullscreen Lightbox for Gallery Images -->
+    <div id="fullscreenModal" class="fullscreen-modal" onclick="closeFullscreenImage(event)">
+      <button type="button" class="close-modal-btn" onclick="hideModal()">✕</button>
+      <img id="fullscreenModalImg" src="" alt="Expanded view" oncontextmenu="return false;" />
+    </div>
 
-  {% if page == "Home" %}
-  <section class="contact-us-band" aria-label="Contact Us">
-    <div class="contact-us-inner">
-      <h2 class="contact-us-title">Contact Us</h2>
-      <div class="contact-columns">
-        <div>
-          <span class="contact-col-label">{{ org_title_full }}</span>
-          <p class="muted-copy">{{ org_reg }}</p>
-        </div>
-        <div>
-          <span class="contact-col-label">Address</span>
-          <p class="muted-copy">{{ contact.address }}</p>
-        </div>
-        <div>
-          <span class="contact-col-label">Contact</span>
-          <p class="muted-copy">Email: {{ contact.email }}<br/>Phone: {{ contact.phone }}</p>
+    {% if page == "Home" %}
+    <section class="contact-us-band" aria-label="Contact Us">
+      <div class="contact-us-inner">
+        <h2 class="contact-us-title">Contact Us</h2>
+        <div class="contact-columns">
+          <div>
+            <span class="contact-col-label">{{ org_title_full }}</span>
+            <p class="muted-copy">{{ org_reg }}</p>
+          </div>
+          <div>
+            <span class="contact-col-label">Address</span>
+            <p class="muted-copy">{{ contact.address }}</p>
+          </div>
+          <div>
+            <span class="contact-col-label">Contact</span>
+            <p class="muted-copy">Email: {{ contact.email }}<br/>Phone: {{ contact.phone }}</p>
+          </div>
         </div>
       </div>
-    </div>
-  </section>
-  {% endif %}
+    </section>
+    {% endif %}
 
-  <footer class="copyright-bar">
-    &copy; AAZWBSU, Barasat, West Bengal
-  </footer>
+    <footer class="copyright-bar">
+      &copy; AAZWBSU, Barasat, West Bengal
+    </footer>
+  </div>
 
   <script>
-    function hideOpeningScreen() {
+    function revealPagesAfterIntroVideo() {
       const screen = document.getElementById("openingVideoScreen");
+      const mainWrap = document.getElementById("mainSiteContent");
       if (screen) {
         screen.classList.add("hidden");
       }
+      if (mainWrap) {
+        mainWrap.classList.remove("waiting-for-intro");
+      }
     }
 
-    (function runOpeningVideoOncePerSession() {
+    (function playIntroVideoFirstOnWebsiteOpen() {
       const hasOpened = sessionStorage.getItem("aaz_site_opened");
       if (hasOpened) {
-        hideOpeningScreen();
+        revealPagesAfterIntroVideo();
         return;
       }
 
       const screen = document.getElementById("openingVideoScreen");
+      const mainWrap = document.getElementById("mainSiteContent");
       const vid = document.getElementById("openingVideo");
       if (!screen || !vid) {
+        revealPagesAfterIntroVideo();
         return;
       }
 
       sessionStorage.setItem("aaz_site_opened", "1");
+      if (mainWrap) {
+        mainWrap.classList.add("waiting-for-intro");
+      }
       screen.classList.remove("hidden");
 
-      vid.addEventListener("ended", hideOpeningScreen);
-      vid.addEventListener("error", hideOpeningScreen);
+      vid.addEventListener("ended", revealPagesAfterIntroVideo, { once: true });
+      vid.addEventListener("error", revealPagesAfterIntroVideo, { once: true });
 
-      vid.addEventListener("canplay", function () {
+      const startPlayback = function () {
         const p = vid.play();
         if (p !== undefined) {
           p.catch(function () {
-            hideOpeningScreen();
+            revealPagesAfterIntroVideo();
           });
         }
-      }, { once: true });
+      };
 
-      const immediatePlay = vid.play();
-      if (immediatePlay !== undefined) {
-        immediatePlay.catch(function () {});
+      if (vid.readyState >= 2) {
+        startPlayback();
+      } else {
+        vid.addEventListener("canplay", startPlayback, { once: true });
       }
 
-      setTimeout(hideOpeningScreen, 8000);
+      setTimeout(revealPagesAfterIntroVideo, 10000);
     })();
 
     (function renderMagazineFirstPageThumbnails() {
