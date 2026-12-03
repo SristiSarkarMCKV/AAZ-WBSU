@@ -5,7 +5,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
-from flask import Flask, Response, redirect, render_template_string, request, send_file
+from flask import Flask, Response, render_template_string, request, send_file
 
 app = Flask(__name__)
 
@@ -22,7 +22,6 @@ ZIP_FILENAMES = [
     "WhatsApp Unknown 2026-11-18 at 13.03.49.zip",
 ]
 
-GITHUB_BLOB_BASE = "https://github.com/SristiSarkarMCKV/AAZ-WBSU/blob/main"
 GITHUB_RAW_BASE = "https://raw.githubusercontent.com/SristiSarkarMCKV/AAZ-WBSU/main"
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 
@@ -145,17 +144,17 @@ MAGAZINE_ITEMS = [
     {
         "filename": "Onuronon,23.pdf",
         "label": "Onuronon,23",
-        "url": "https://github.com/SristiSarkarMCKV/AAZ-WBSU/blob/main/Magazines/Onuronon%2C23.pdf",
+        "url": "https://raw.githubusercontent.com/SristiSarkarMCKV/AAZ-WBSU/main/Magazines/Onuronon%2C23.pdf",
     },
     {
         "filename": "anuranan,2026_compressed.pdf",
         "label": "anuranan,2026_compressed",
-        "url": "https://github.com/SristiSarkarMCKV/AAZ-WBSU/blob/main/Magazines/anuranan%2C2026_compressed.pdf",
+        "url": "https://raw.githubusercontent.com/SristiSarkarMCKV/AAZ-WBSU/main/Magazines/anuranan%2C2026_compressed.pdf",
     },
     {
         "filename": "অনুরণন,২০২৫_compressed.pdf",
         "label": "অনুরণন,২০২৫_compressed",
-        "url": "https://github.com/SristiSarkarMCKV/AAZ-WBSU/blob/main/Magazines/%E0%A6%85%E0%A6%A8%E0%A7%81%E0%A6%B0%E0%A6%A3%E0%A6%A8%2C%E0%A7%A8%E0%A7%A6%E0%A7%A8%E0%A7%AB_compressed.pdf",
+        "url": "https://raw.githubusercontent.com/SristiSarkarMCKV/AAZ-WBSU/main/Magazines/%E0%A6%85%E0%A6%A8%E0%A7%81%E0%A6%B0%E0%A6%A3%E0%A6%A8%2C%E0%A7%A8%E0%A7%A6%E0%A7%A8%E0%A7%AB_compressed.pdf",
     },
 ]
 
@@ -239,6 +238,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     /* Default: Dark Theme */
     :root {
@@ -629,7 +629,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       font-size: 1.05rem;
     }
 
-    /* Magazine card & open link */
+    /* Magazine first-page thumbnail opening direct PDF */
     .magazine-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
@@ -658,33 +658,28 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 20px;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
     }
 
-    .magazine-preview-inner {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 12px;
+    .magazine-open-link:hover .magazine-first-page-box {
+      transform: translateY(-4px);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
     }
 
-    .magazine-badge {
+    .magazine-first-page-box canvas,
+    .magazine-first-page-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    .magazine-fallback-label {
       font-family: "Cinzel", Georgia, serif;
       font-size: 0.85rem;
       font-weight: 700;
-      letter-spacing: 0.08em;
-      padding: 6px 12px;
-      border-radius: 6px;
-      background: var(--accent-soft);
       color: var(--heading-color);
-    }
-
-    .magazine-cta {
-      font-size: 0.95rem;
-      font-weight: 600;
-      color: var(--subheading-color);
-      text-decoration: underline;
-      text-underline-offset: 4px;
+      padding: 16px;
     }
 
     /* Gallery items: click to expand fullscreen (non-downloadable) */
@@ -939,12 +934,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       <h2 class="section-header">Magazines</h2>
       <div class="magazine-grid">
         {% for mag in magazines %}
-          <a class="magazine-open-link" href="{{ mag.url | safe }}" target="_blank" rel="noopener noreferrer">
+          <a class="magazine-open-link"
+             href="{{ mag.url | safe }}"
+             target="_blank"
+             rel="noopener noreferrer"
+             data-pdf-url="{{ mag.url | safe }}">
             <div class="magazine-first-page-box">
-              <div class="magazine-preview-inner">
-                <span class="magazine-badge">PDF MAGAZINE</span>
-                <span class="magazine-cta">Open Magazine</span>
-              </div>
+              <canvas class="pdf-first-page-canvas"></canvas>
+              <span class="magazine-fallback-label">{{ mag.label }}</span>
             </div>
             <h3 class="pillar-heading" style="margin:4px 0 0 0;">{{ mag.label }}</h3>
           </a>
@@ -1038,6 +1035,53 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       }
 
       setTimeout(hideOpeningScreen, 5000);
+    })();
+
+    (function renderMagazineFirstPageThumbnails() {
+      if (typeof pdfjsLib === "undefined") {
+        return;
+      }
+      pdfjsLib.GlobalWorkerOptions.workerSrc =
+        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+      const links = document.querySelectorAll(".magazine-open-link[data-pdf-url]");
+      links.forEach(function (link) {
+        const pdfUrl = link.getAttribute("data-pdf-url");
+        const canvas = link.querySelector(".pdf-first-page-canvas");
+        const fallback = link.querySelector(".magazine-fallback-label");
+        if (!pdfUrl || !canvas) {
+          return;
+        }
+
+        pdfjsLib.getDocument(pdfUrl).promise
+          .then(function (pdfDoc) {
+            return pdfDoc.getPage(1);
+          })
+          .then(function (page) {
+            const box = canvas.parentElement;
+            const targetWidth = box ? box.clientWidth || 300 : 300;
+            const unscaledViewport = page.getViewport({ scale: 1 });
+            const scale = targetWidth / unscaledViewport.width;
+            const viewport = page.getViewport({ scale: scale });
+
+            canvas.width = viewport.width;
+            canvas.height = viewport.height;
+
+            const ctx = canvas.getContext("2d");
+            return page.render({ canvasContext: ctx, viewport: viewport }).promise;
+          })
+          .then(function () {
+            if (fallback) {
+              fallback.style.display = "none";
+            }
+          })
+          .catch(function () {
+            canvas.style.display = "none";
+            if (fallback) {
+              fallback.style.display = "block";
+            }
+          });
+      });
     })();
 
     function toggleTheme() {
@@ -1144,10 +1188,7 @@ def open_magazine(filename):
     safe_name = Path(filename).name
     target = MAGAZINES_DIR / safe_name
     if not target.exists():
-        for item in MAGAZINE_ITEMS:
-            if item["filename"] == safe_name:
-                return redirect(item["url"], code=302)
-        return redirect(f"{GITHUB_BLOB_BASE}/Magazines/{urllib.parse.quote(safe_name)}", code=302)
+        return Response("Magazine not found", status=404)
     return send_file(target, mimetype="application/pdf", as_attachment=False)
 
 
