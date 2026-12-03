@@ -144,17 +144,17 @@ MAGAZINE_ITEMS = [
     {
         "filename": "Onuronon,23.pdf",
         "label": "Onuronon,23",
-        "url": "https://raw.githubusercontent.com/SristiSarkarMCKV/AAZ-WBSU/main/Magazines/Onuronon%2C23.pdf",
+        "raw_url": "https://raw.githubusercontent.com/SristiSarkarMCKV/AAZ-WBSU/main/Magazines/Onuronon%2C23.pdf",
     },
     {
         "filename": "anuranan,2026_compressed.pdf",
         "label": "anuranan,2026_compressed",
-        "url": "https://raw.githubusercontent.com/SristiSarkarMCKV/AAZ-WBSU/main/Magazines/anuranan%2C2026_compressed.pdf",
+        "raw_url": "https://raw.githubusercontent.com/SristiSarkarMCKV/AAZ-WBSU/main/Magazines/anuranan%2C2026_compressed.pdf",
     },
     {
         "filename": "অনুরণন,২০২৫_compressed.pdf",
         "label": "অনুরণন,২০২৫_compressed",
-        "url": "https://raw.githubusercontent.com/SristiSarkarMCKV/AAZ-WBSU/main/Magazines/%E0%A6%85%E0%A6%A8%E0%A7%81%E0%A6%B0%E0%A6%A3%E0%A6%A8%2C%E0%A7%A8%E0%A7%A6%E0%A7%A8%E0%A7%AB_compressed.pdf",
+        "raw_url": "https://raw.githubusercontent.com/SristiSarkarMCKV/AAZ-WBSU/main/Magazines/%E0%A6%85%E0%A6%A8%E0%A7%81%E0%A6%B0%E0%A6%A3%E0%A6%A8%2C%E0%A7%A8%E0%A7%A6%E0%A7%A8%E0%A7%AB_compressed.pdf",
     },
 ]
 
@@ -178,7 +178,7 @@ def _fetch_bytes(local_path: Path, raw_url: str) -> bytes | None:
     if local_path.exists():
         return local_path.read_bytes()
     try:
-        with urllib.request.urlopen(raw_url, timeout=12) as resp:
+        with urllib.request.urlopen(raw_url, timeout=15) as resp:
             return resp.read()
     except Exception:
         return None
@@ -629,7 +629,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       font-size: 1.05rem;
     }
 
-    /* Magazine first-page thumbnail opening direct PDF */
+    /* Magazine first-page thumbnail opening direct PDF in a new tab */
     .magazine-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
@@ -666,8 +666,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
     }
 
-    .magazine-first-page-box canvas,
-    .magazine-first-page-box img {
+    .magazine-first-page-box canvas {
       width: 100%;
       height: 100%;
       object-fit: contain;
@@ -935,10 +934,10 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       <div class="magazine-grid">
         {% for mag in magazines %}
           <a class="magazine-open-link"
-             href="{{ mag.url | safe }}"
+             href="{{ mag.open_url }}"
              target="_blank"
              rel="noopener noreferrer"
-             data-pdf-url="{{ mag.url | safe }}">
+             data-pdf-url="{{ mag.open_url }}">
             <div class="magazine-first-page-box">
               <canvas class="pdf-first-page-canvas"></canvas>
               <span class="magazine-fallback-label">{{ mag.label }}</span>
@@ -1158,6 +1157,15 @@ def home():
         for item in ALUMNI_PDFS
     ]
 
+    magazine_rows = [
+        {
+            "filename": item["filename"],
+            "label": item["label"],
+            "open_url": f"/view-magazine/{idx}",
+        }
+        for idx, item in enumerate(MAGAZINE_ITEMS)
+    ]
+
     return render_template_string(
         HTML_TEMPLATE,
         page=page,
@@ -1178,8 +1186,30 @@ def home():
         committee=enriched_committee,
         notable_alumni=NOTABLE_ALUMNI,
         alumni_pdfs=pdf_rows,
-        magazines=MAGAZINE_ITEMS,
+        magazines=magazine_rows,
         contact=CONTACT_INFO,
+    )
+
+
+@app.route("/view-magazine/<int:mag_idx>")
+def view_magazine_inline(mag_idx: int):
+    if mag_idx < 0 or mag_idx >= len(MAGAZINE_ITEMS):
+        return Response("Magazine not found", status=404)
+
+    item = MAGAZINE_ITEMS[mag_idx]
+    local_path = MAGAZINES_DIR / item["filename"]
+    pdf_bytes = _fetch_bytes(local_path, item["raw_url"])
+    if not pdf_bytes:
+        return Response("Magazine not found", status=404)
+
+    return Response(
+        pdf_bytes,
+        status=200,
+        headers={
+            "Content-Type": "application/pdf",
+            "Content-Disposition": f'inline; filename="{item["filename"]}"',
+            "X-Content-Type-Options": "nosniff",
+        },
     )
 
 
