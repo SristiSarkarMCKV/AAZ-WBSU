@@ -247,7 +247,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --bottom-bar-bg: #010409;
       --bottom-bar-text: #8ab4dc;
       --loader-bg: #051121;
-      --logo-blend: lighten;
     }
 
     /* Light Theme */
@@ -270,7 +269,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --bottom-bar-bg: #5889bf;
       --bottom-bar-text: #061d36;
       --loader-bg: #d9ecff;
-      --logo-blend: multiply;
     }
 
     * {
@@ -411,13 +409,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     .top-logo-img {
-      height: 118px;
+      height: 124px;
       width: auto;
-      max-width: 320px;
+      max-width: 340px;
       background: transparent !important;
       border: none !important;
       box-shadow: none !important;
-      mix-blend-mode: var(--logo-blend);
+      mix-blend-mode: normal !important;
       object-fit: contain;
       display: block;
       animation: none !important;
