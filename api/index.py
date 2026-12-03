@@ -5,7 +5,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
-from flask import Flask, Response, render_template_string, request, send_file
+from flask import Flask, Response, redirect, render_template_string, request, send_file
 
 app = Flask(__name__)
 
@@ -22,6 +22,7 @@ ZIP_FILENAMES = [
     "WhatsApp Unknown 2026-11-18 at 13.03.49.zip",
 ]
 
+GITHUB_BLOB_BASE = "https://github.com/SristiSarkarMCKV/AAZ-WBSU/blob/main"
 GITHUB_RAW_BASE = "https://raw.githubusercontent.com/SristiSarkarMCKV/AAZ-WBSU/main"
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 
@@ -616,7 +617,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       font-size: 1.05rem;
     }
 
-    /* Magazine first-page thumbnail link */
+    /* Magazine card & open link */
     .magazine-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
@@ -642,14 +643,36 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       border: 1px solid var(--nav-border);
       background: var(--accent-soft);
       position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
     }
 
-    .magazine-first-page-box iframe {
-      width: 100%;
-      height: 100%;
-      border: none;
-      pointer-events: none;
-      display: block;
+    .magazine-preview-inner {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .magazine-badge {
+      font-family: "Cinzel", Georgia, serif;
+      font-size: 0.85rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      padding: 6px 12px;
+      border-radius: 6px;
+      background: var(--accent-soft);
+      color: var(--heading-color);
+    }
+
+    .magazine-cta {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--subheading-color);
+      text-decoration: underline;
+      text-underline-offset: 4px;
     }
 
     /* Gallery items: click to expand fullscreen (non-downloadable) */
@@ -906,7 +929,10 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         {% for mag in magazines %}
           <a class="magazine-open-link" href="{{ mag.url }}" target="_blank" rel="noopener noreferrer">
             <div class="magazine-first-page-box">
-              <iframe src="{{ mag.url }}#page=1&view=FitH" title="{{ mag.label }}"></iframe>
+              <div class="magazine-preview-inner">
+                <span class="magazine-badge">PDF MAGAZINE</span>
+                <span class="magazine-cta">Open Magazine</span>
+              </div>
             </div>
             <h3 class="pillar-heading" style="margin:4px 0 0 0;">{{ mag.label }}</h3>
           </a>
@@ -1078,11 +1104,12 @@ def home():
 
     magazine_rows = []
     for fname in MAGAZINE_FILES:
+        encoded_name = urllib.parse.quote(fname, safe=",")
         local_mag = MAGAZINES_DIR / fname
         if local_mag.exists():
             mag_url = f"/magazine/{urllib.parse.quote(fname)}"
         else:
-            mag_url = f"{GITHUB_RAW_BASE}/Magazines/{urllib.parse.quote(fname)}"
+            mag_url = f"{GITHUB_BLOB_BASE}/Magazines/{encoded_name}"
         magazine_rows.append({
             "filename": fname,
             "label": Path(fname).stem,
@@ -1119,7 +1146,8 @@ def open_magazine(filename):
     safe_name = Path(filename).name
     target = MAGAZINES_DIR / safe_name
     if not target.exists():
-        return Response("Magazine not found", status=404)
+        encoded_name = urllib.parse.quote(safe_name, safe=",")
+        return redirect(f"{GITHUB_BLOB_BASE}/Magazines/{encoded_name}", code=302)
     return send_file(target, mimetype="application/pdf", as_attachment=False)
 
 
