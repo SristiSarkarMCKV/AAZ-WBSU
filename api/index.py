@@ -11,7 +11,9 @@ app = Flask(__name__)
 
 # --- 1. REPO & FILE PATHS ---
 BASE_DIR = Path(__file__).resolve().parent.parent
-IMAGES_ZIP_DIR = BASE_DIR / "Images"
+IMAGES_DIR = BASE_DIR / "Images"
+MAGAZINES_DIR = BASE_DIR / "Magazines"
+VIDEOS_DIR = BASE_DIR / "Videos"
 PDF_DIR = BASE_DIR / "pdfs"
 
 ZIP_FILENAMES = [
@@ -20,7 +22,7 @@ ZIP_FILENAMES = [
     "WhatsApp Unknown 2026-11-18 at 13.03.49.zip",
 ]
 
-GITHUB_RAW_ZIP_BASE = "https://raw.githubusercontent.com/SristiSarkarMCKV/AAZ-WBSU/main/Images"
+GITHUB_RAW_BASE = "https://raw.githubusercontent.com/SristiSarkarMCKV/AAZ-WBSU/main"
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 
 # --- 2. WEBSITE DATA ---
@@ -138,17 +140,10 @@ ALUMNI_PDFS = [
     {"year": "Batch of 2023", "filename": "alumni_2023.pdf"},
 ]
 
-MAGAZINE_PDFS = [
-    {
-        "title": "AAZ Annual Zoology Magazine — Issue I",
-        "subtitle": "Essays, Field Notes, Biodiversity & Alumni Voices",
-        "filename": "aaz_magazine_issue_1.pdf",
-    },
-    {
-        "title": "AAZ Annual Zoology Magazine — Issue II",
-        "subtitle": "Research Highlights, Campus Memories & Departmental Chronicles",
-        "filename": "aaz_magazine_issue_2.pdf",
-    },
+MAGAZINE_FILES = [
+    "Onuronon,23.pdf",
+    "anuranan,2026_compressed.pdf",
+    "অনুরণন,২০২৫_compressed.pdf",
 ]
 
 NOTABLE_ALUMNI = [
@@ -164,6 +159,31 @@ CONTACT_INFO = {
 }
 
 _GALLERY_CACHE: list[tuple[str, str]] | None = None
+_LOGO_CACHE: str | None = None
+
+
+def _fetch_bytes(local_path: Path, raw_url: str) -> bytes | None:
+    if local_path.exists():
+        return local_path.read_bytes()
+    try:
+        with urllib.request.urlopen(raw_url, timeout=12) as resp:
+            return resp.read()
+    except Exception:
+        return None
+
+
+def get_transparent_logo_uri() -> str:
+    global _LOGO_CACHE
+    if _LOGO_CACHE is None:
+        logo_path = IMAGES_DIR / "Logo transparent.png"
+        raw_url = f"{GITHUB_RAW_BASE}/Images/{urllib.parse.quote('Logo transparent.png')}"
+        data = _fetch_bytes(logo_path, raw_url)
+        if data:
+            b64 = base64.b64encode(data).decode("ascii")
+            _LOGO_CACHE = f"data:image/png;base64,{b64}"
+        else:
+            _LOGO_CACHE = raw_url
+    return _LOGO_CACHE
 
 
 def load_zip_gallery_items(seconds_per_image: float = 4.0) -> tuple[list[tuple[str, str]], float]:
@@ -171,19 +191,9 @@ def load_zip_gallery_items(seconds_per_image: float = 4.0) -> tuple[list[tuple[s
     if _GALLERY_CACHE is None:
         items: list[tuple[str, str]] = []
         for zname in ZIP_FILENAMES:
-            zip_bytes: bytes | None = None
-            local_candidate = IMAGES_ZIP_DIR / zname
-            if local_candidate.exists():
-                zip_bytes = local_candidate.read_bytes()
-            else:
-                encoded_name = urllib.parse.quote(zname)
-                url = f"{GITHUB_RAW_ZIP_BASE}/{encoded_name}"
-                try:
-                    with urllib.request.urlopen(url, timeout=12) as resp:
-                        zip_bytes = resp.read()
-                except Exception:
-                    zip_bytes = None
-
+            local_candidate = IMAGES_DIR / zname
+            raw_url = f"{GITHUB_RAW_BASE}/Images/{urllib.parse.quote(zname)}"
+            zip_bytes = _fetch_bytes(local_candidate, raw_url)
             if not zip_bytes:
                 continue
 
@@ -228,14 +238,15 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --accent-soft: rgba(88, 180, 255, 0.16);
       --nav-bg: rgba(7, 21, 41, 0.94);
       --nav-border: rgba(124, 196, 250, 0.25);
-      /* Opposite of current Dark theme -> Light-toned Theme button */
       --theme-btn-bg: #dff0ff;
       --theme-btn-text: #071e38;
       --theme-btn-border: #9bcaf7;
-      /* Deeper darker Contact Us section distinct from previous dark navy */
       --contact-bg: linear-gradient(180deg, #020812 0%, #01050c 100%);
       --contact-border: #1e3a5f;
       --contact-heading: #9ad2ff;
+      --bottom-bar-bg: #010409;
+      --bottom-bar-text: #8ab4dc;
+      --loader-bg: #051121;
     }
 
     /* Light Theme */
@@ -249,14 +260,15 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --accent-soft: rgba(18, 97, 181, 0.12);
       --nav-bg: rgba(226, 241, 255, 0.95);
       --nav-border: rgba(18, 97, 181, 0.25);
-      /* Opposite of current Light theme -> Dark-toned Theme button */
       --theme-btn-bg: #081c36;
       --theme-btn-text: #eef6ff;
       --theme-btn-border: #193f6e;
-      /* Deeper shade Contact Us section distinct from light sky-blue */
       --contact-bg: linear-gradient(180deg, #8ab7e6 0%, #6d9fd6 100%);
       --contact-border: #4879b0;
       --contact-heading: #062547;
+      --bottom-bar-bg: #5889bf;
+      --bottom-bar-text: #061d36;
+      --loader-bg: #d9ecff;
     }
 
     * {
@@ -272,6 +284,30 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       text-align: center;
       transition: background 0.25s ease, color 0.25s ease;
+    }
+
+    /* Fullscreen theme-based loading video overlay */
+    .loading-video-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 20000;
+      background: var(--loader-bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 1;
+      transition: opacity 0.35s ease;
+    }
+
+    .loading-video-screen.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .loading-video-screen video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
     }
 
     .top-nav-bar {
@@ -357,7 +393,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
     @keyframes floatSpecimen {
       0%, 100% { transform: translateY(0px) rotate(0deg); }
-      50% { transform: translateY(-7px) rotate(2.5deg); }
+      50% { transform: translateY(-6px) rotate(1.5deg); }
     }
 
     @keyframes scrollAcrossScreen {
@@ -365,7 +401,11 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       100% { transform: translateX(-50%); }
     }
 
-    .zoo-float {
+    .top-logo-img {
+      height: 84px;
+      width: auto;
+      max-width: 240px;
+      object-fit: contain;
       animation: floatSpecimen 5.5s ease-in-out infinite;
       display: inline-block;
     }
@@ -545,10 +585,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       margin: 0 0 4px 0;
     }
 
-    /* Independent list items (Alumni Corner & Magazines) */
     .item-block {
       max-width: 820px;
-      margin: 0 auto 42px auto;
+      margin: 0 auto 44px auto;
       text-align: center;
     }
 
@@ -562,33 +601,71 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       text-decoration: none;
       font-weight: 800;
       font-size: 1.05rem;
-      transition: transform 0.15s ease;
     }
 
-    .dl-arrow-link:hover {
-      transform: translateY(-2px);
+    /* Magazine first-page thumbnail link */
+    .magazine-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 36px;
+      margin: 28px auto 72px auto;
     }
 
-    /* Gallery items with download arrow only (no image filenames) */
-    .gallery-arrow-grid {
+    .magazine-open-link {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: inherit;
+    }
+
+    .magazine-first-page-box {
+      width: 100%;
+      max-width: 310px;
+      height: 390px;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--nav-border);
+      background: var(--accent-soft);
+      position: relative;
+    }
+
+    .magazine-first-page-box iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+      pointer-events: none;
+      display: block;
+    }
+
+    /* Gallery items: click to expand fullscreen (non-downloadable) */
+    .gallery-expand-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
       gap: 32px;
       margin: 28px auto 72px auto;
     }
 
-    .gallery-arrow-item {
+    .gallery-expand-btn {
+      border: none;
+      background: transparent;
+      padding: 6px;
+      cursor: pointer;
       display: flex;
-      flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 10px;
-      padding: 10px;
+      border-radius: 10px;
+      transition: transform 0.2s ease;
     }
 
-    .gallery-arrow-thumb {
+    .gallery-expand-btn:hover {
+      transform: scale(1.03);
+    }
+
+    .gallery-expand-thumb {
       width: 100%;
-      height: 175px;
+      height: 185px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -597,27 +674,52 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       background: var(--accent-soft);
     }
 
-    .gallery-arrow-thumb img {
+    .gallery-expand-thumb img {
       max-width: 100%;
       max-height: 100%;
       object-fit: contain;
       display: block;
+      user-select: none;
+      -webkit-user-drag: none;
     }
 
-    .arrow-dl-btn {
-      text-decoration: none;
-      color: var(--heading-color);
-      background: var(--accent-soft);
-      padding: 6px 14px;
-      border-radius: 999px;
-      font-size: 1.05rem;
-      font-weight: 800;
-      line-height: 1;
-      transition: transform 0.15s ease;
+    /* Fullscreen Lightbox Modal */
+    .fullscreen-modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 15000;
+      background: rgba(0, 0, 0, 0.92);
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
     }
 
-    .arrow-dl-btn:hover {
-      transform: scale(1.08);
+    .fullscreen-modal.open {
+      display: flex;
+    }
+
+    .fullscreen-modal img {
+      max-width: 96vw;
+      max-height: 92vh;
+      object-fit: contain;
+      border-radius: 8px;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+
+    .close-modal-btn {
+      position: fixed;
+      top: 18px;
+      right: 22px;
+      background: rgba(255, 255, 255, 0.16);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 1.1rem;
+      font-weight: 700;
+      cursor: pointer;
     }
 
     /* Deeper darker Contact Us section at bottom of Home page */
@@ -660,6 +762,17 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       margin-bottom: 6px;
     }
 
+    /* Thin extreme-bottom copyright bar */
+    .copyright-bar {
+      width: 100%;
+      background: var(--bottom-bar-bg);
+      color: var(--bottom-bar-text);
+      padding: 8px 14px;
+      font-size: 0.78rem;
+      letter-spacing: 0.03em;
+      text-align: center;
+    }
+
     @media (max-width: 650px) {
       .nav-spacer {
         display: none;
@@ -678,6 +791,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   </style>
 </head>
 <body class="{{ 'light-theme' if theme == 'Light' else '' }}">
+  <!-- Theme-based loading video overlay -->
+  <div id="loadingScreen" class="loading-video-screen" aria-hidden="true">
+    <video autoplay muted loop playsinline>
+      <source src="{{ loading_video_url }}" type="video/mp4" />
+    </video>
+  </div>
+
   <nav class="top-nav-bar" aria-label="Primary Navigation">
     <div class="nav-spacer"></div>
     <div class="page-tabs">
@@ -696,17 +816,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   <div class="container">
     <header class="hero-header">
       <div>
-        <svg width="80" height="54" viewBox="0 0 92 64" fill="none" xmlns="http://www.w3.org/2000/svg" class="zoo-float" aria-label="Zoology emblem">
-          <path d="M46 32C36 16 14 10 10 24C7 34 22 40 46 32Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="2"/>
-          <path d="M46 32C56 16 78 10 82 24C85 34 70 40 46 32Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="2"/>
-          <path d="M46 32C34 34 20 44 26 53C31 60 42 48 46 32Z" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="2"/>
-          <path d="M46 32C58 34 72 44 66 53C61 60 50 48 46 32Z" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="2"/>
-          <line x1="46" y1="15" x2="46" y2="52" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
-          <path d="M46 16C42 10 37 8 34 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-          <path d="M46 16C50 10 55 8 58 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-          <circle cx="24" cy="25" r="3.5" fill="currentColor" fill-opacity="0.75"/>
-          <circle cx="68" cy="25" r="3.5" fill="currentColor" fill-opacity="0.75"/>
-        </svg>
+        <img src="{{ logo_uri }}" alt="AAZ Transparent Logo" class="top-logo-img" />
       </div>
       <h1 class="hero-title-line">{{ org_title_line_1 }}</h1>
       <h2 class="hero-title-line">{{ org_title_line_2 }}</h2>
@@ -770,7 +880,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           <h3 class="pillar-heading">{{ item.year }}</h3>
           <p class="muted-copy" style="margin-bottom:4px;">Student Names &amp; Email IDs</p>
           {% if item.exists %}
-            <a class="dl-arrow-link" href="/pdf/{{ item.filename }}" title="Download PDF">⬇</a>
+            <a class="dl-arrow-link" href="/pdf/{{ item.filename | urlencode }}" target="_blank" title="Open PDF">⬇</a>
           {% else %}
             <p class="muted-copy">Add <code>pdfs/{{ item.filename }}</code> to enable download.</p>
           {% endif %}
@@ -779,34 +889,42 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
     {% elif page == "Magazines & Gallery" %}
       <h2 class="section-header">Magazines</h2>
-      {% for mag in magazines %}
-        <div class="item-block">
-          <h3 class="pillar-heading">{{ mag.title }}</h3>
-          <p class="body-copy" style="margin-bottom:4px;">{{ mag.subtitle }}</p>
-          {% if mag.exists %}
-            <a class="dl-arrow-link" href="/pdf/{{ mag.filename }}" title="Download Magazine">⬇</a>
-          {% else %}
-            <p class="muted-copy">Add <code>pdfs/{{ mag.filename }}</code> to enable download.</p>
-          {% endif %}
-        </div>
-      {% endfor %}
+      <div class="magazine-grid">
+        {% for mag in magazines %}
+          <a class="magazine-open-link" href="{{ mag.url }}" target="_blank" rel="noopener noreferrer">
+            <div class="magazine-first-page-box">
+              <iframe src="{{ mag.url }}#page=1&view=FitH" title="{{ mag.label }}"></iframe>
+            </div>
+            <h3 class="pillar-heading" style="margin:4px 0 0 0;">{{ mag.label }}</h3>
+          </a>
+        {% endfor %}
+      </div>
 
       <h2 class="section-header">Gallery</h2>
       {% if gallery_items %}
-        <div class="gallery-arrow-grid">
-          {% for uri, name in gallery_items %}
-            <div class="gallery-arrow-item">
-              <div class="gallery-arrow-thumb">
-                <img src="{{ uri }}" alt="Gallery image" />
+        <div class="gallery-expand-grid">
+          {% for uri, _ in gallery_items %}
+            <button type="button"
+                    class="gallery-expand-btn"
+                    onclick="openFullscreenImage(this.dataset.src)"
+                    data-src="{{ uri }}"
+                    title="Click to expand fullscreen">
+              <div class="gallery-expand-thumb">
+                <img src="{{ uri }}" alt="Gallery image" oncontextmenu="return false;" />
               </div>
-              <a class="arrow-dl-btn" href="{{ uri }}" download="{{ name }}" title="Download image">⬇</a>
-            </div>
+            </button>
           {% endfor %}
         </div>
       {% else %}
         <p class="muted-copy">No images found in ZIP archives yet.</p>
       {% endif %}
     {% endif %}
+  </div>
+
+  <!-- Fullscreen Lightbox for Gallery Images -->
+  <div id="fullscreenModal" class="fullscreen-modal" onclick="closeFullscreenImage(event)">
+    <button type="button" class="close-modal-btn" onclick="hideModal()">✕</button>
+    <img id="fullscreenModalImg" src="" alt="Expanded view" oncontextmenu="return false;" />
   </div>
 
   {% if page == "Home" %}
@@ -831,14 +949,70 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   </section>
   {% endif %}
 
+  <footer class="copyright-bar">
+    &copy; AAZWBSU, Barasat, West Bengal
+  </footer>
+
   <script>
+    function hideLoadingScreen() {
+      const loader = document.getElementById("loadingScreen");
+      if (loader) {
+        loader.classList.add("hidden");
+      }
+    }
+
+    function showLoadingScreen() {
+      const loader = document.getElementById("loadingScreen");
+      if (loader) {
+        loader.classList.remove("hidden");
+      }
+    }
+
+    window.addEventListener("load", function () {
+      setTimeout(hideLoadingScreen, 650);
+    });
+    setTimeout(hideLoadingScreen, 2500);
+
+    document.addEventListener("click", function (e) {
+      const link = e.target.closest("a.page-tab-link");
+      if (link && link.href && !link.target) {
+        showLoadingScreen();
+      }
+    });
+
     function toggleTheme() {
+      showLoadingScreen();
       const url = new URL(window.location.href);
       const current = url.searchParams.get("theme") || "Dark";
       const next = current === "Light" ? "Dark" : "Light";
       url.searchParams.set("theme", next);
       window.location.href = url.toString();
     }
+
+    function openFullscreenImage(src) {
+      const modal = document.getElementById("fullscreenModal");
+      const img = document.getElementById("fullscreenModalImg");
+      img.src = src;
+      modal.classList.add("open");
+    }
+
+    function hideModal() {
+      const modal = document.getElementById("fullscreenModal");
+      modal.classList.remove("open");
+      document.getElementById("fullscreenModalImg").src = "";
+    }
+
+    function closeFullscreenImage(event) {
+      if (event.target && event.target.id === "fullscreenModal") {
+        hideModal();
+      }
+    }
+
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") {
+        hideModal();
+      }
+    });
   </script>
 </body>
 </html>
@@ -856,11 +1030,20 @@ def home():
     if theme not in ("Light", "Dark"):
         theme = "Dark"
 
+    logo_uri = get_transparent_logo_uri()
+
+    video_filename = "Light theme.mp4" if theme == "Light" else "Dark theme.mp4"
+    local_video = VIDEOS_DIR / video_filename
+    if local_video.exists():
+        loading_video_url = f"/video/{urllib.parse.quote(video_filename)}"
+    else:
+        loading_video_url = f"{GITHUB_RAW_BASE}/Videos/{urllib.parse.quote(video_filename)}"
+
     gallery_items, gallery_duration = load_zip_gallery_items(seconds_per_image=4.0)
 
     enriched_committee = []
     for idx, member in enumerate(COMMITTEE_MEMBERS):
-        photo_uri = gallery_items[idx % len(gallery_items)][0] if gallery_items else ""
+        photo_uri = gallery_items[idx % len(gallery_items)][0] if gallery_items else logo_uri
         enriched_committee.append({**member, "photo_uri": photo_uri})
 
     pdf_rows = [
@@ -872,21 +1055,26 @@ def home():
         for item in ALUMNI_PDFS
     ]
 
-    magazine_rows = [
-        {
-            "title": item["title"],
-            "subtitle": item["subtitle"],
-            "filename": item["filename"],
-            "exists": (PDF_DIR / item["filename"]).exists(),
-        }
-        for item in MAGAZINE_PDFS
-    ]
+    magazine_rows = []
+    for fname in MAGAZINE_FILES:
+        local_mag = MAGAZINES_DIR / fname
+        if local_mag.exists():
+            mag_url = f"/magazine/{urllib.parse.quote(fname)}"
+        else:
+            mag_url = f"{GITHUB_RAW_BASE}/Magazines/{urllib.parse.quote(fname)}"
+        magazine_rows.append({
+            "filename": fname,
+            "label": Path(fname).stem,
+            "url": mag_url,
+        })
 
     return render_template_string(
         HTML_TEMPLATE,
         page=page,
         pages=PAGES,
         theme=theme,
+        logo_uri=logo_uri,
+        loading_video_url=loading_video_url,
         org_title_line_1=ORG_TITLE_LINE_1,
         org_title_line_2=ORG_TITLE_LINE_2,
         org_title_full=ORG_TITLE_FULL,
@@ -903,6 +1091,24 @@ def home():
         magazines=magazine_rows,
         contact=CONTACT_INFO,
     )
+
+
+@app.route("/magazine/<filename>")
+def open_magazine(filename):
+    safe_name = Path(filename).name
+    target = MAGAZINES_DIR / safe_name
+    if not target.exists():
+        return Response("Magazine not found", status=404)
+    return send_file(target, mimetype="application/pdf", as_attachment=False)
+
+
+@app.route("/video/<filename>")
+def serve_video(filename):
+    safe_name = Path(filename).name
+    target = VIDEOS_DIR / safe_name
+    if not target.exists():
+        return Response("Video not found", status=404)
+    return send_file(target, mimetype="video/mp4", as_attachment=False)
 
 
 @app.route("/pdf/<filename>")
