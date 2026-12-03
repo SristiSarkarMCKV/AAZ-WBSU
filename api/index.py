@@ -247,6 +247,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --bottom-bar-bg: #010409;
       --bottom-bar-text: #8ab4dc;
       --loader-bg: #051121;
+      --logo-blend: screen;
     }
 
     /* Light Theme */
@@ -269,6 +270,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --bottom-bar-bg: #5889bf;
       --bottom-bar-text: #061d36;
       --loader-bg: #d9ecff;
+      --logo-blend: normal;
     }
 
     * {
@@ -401,19 +403,35 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       100% { transform: translateX(-50%); }
     }
 
+    .logo-transparent-stage {
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      padding: 0;
+      margin: 0 auto 8px auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
     .top-logo-img {
-      height: 84px;
+      height: 108px;
       width: auto;
-      max-width: 240px;
+      max-width: 300px;
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      mix-blend-mode: var(--logo-blend);
       object-fit: contain;
       animation: floatSpecimen 5.5s ease-in-out infinite;
-      display: inline-block;
+      display: block;
     }
 
     .hero-header {
       margin: 0 auto 68px auto;
       max-width: 980px;
       text-align: center;
+      background: transparent;
     }
 
     .hero-title-line {
@@ -793,7 +811,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 <body class="{{ 'light-theme' if theme == 'Light' else '' }}">
   <!-- Theme-based loading video overlay -->
   <div id="loadingScreen" class="loading-video-screen" aria-hidden="true">
-    <video autoplay muted loop playsinline>
+    <video id="loadingVideo" autoplay muted loop playsinline preload="auto">
       <source src="{{ loading_video_url }}" type="video/mp4" />
     </video>
   </div>
@@ -815,7 +833,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
   <div class="container">
     <header class="hero-header">
-      <div>
+      <div class="logo-transparent-stage">
         <img src="{{ logo_uri }}" alt="AAZ Transparent Logo" class="top-logo-img" />
       </div>
       <h1 class="hero-title-line">{{ org_title_line_1 }}</h1>
@@ -966,12 +984,35 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       if (loader) {
         loader.classList.remove("hidden");
       }
+      const vid = document.getElementById("loadingVideo");
+      if (vid) {
+        vid.currentTime = 0;
+        vid.play().catch(function () {});
+      }
     }
 
-    window.addEventListener("load", function () {
-      setTimeout(hideLoadingScreen, 650);
-    });
-    setTimeout(hideLoadingScreen, 2500);
+    (function initLoadingVideo() {
+      const vid = document.getElementById("loadingVideo");
+      if (!vid) {
+        setTimeout(hideLoadingScreen, 500);
+        return;
+      }
+
+      const playPromise = vid.play();
+      if (playPromise !== undefined) {
+        playPromise.then(function () {
+          setTimeout(hideLoadingScreen, 1200);
+        }).catch(function () {
+          hideLoadingScreen();
+        });
+      }
+
+      vid.addEventListener("error", function () {
+        hideLoadingScreen();
+      });
+
+      setTimeout(hideLoadingScreen, 2500);
+    })();
 
     document.addEventListener("click", function (e) {
       const link = e.target.closest("a.page-tab-link");
