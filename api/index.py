@@ -1506,7 +1506,10 @@ def serve_video(filename):
     safe_name = Path(filename).name
     target = VIDEOS_DIR / safe_name
     if target.exists():
-        return send_file(target, mimetype="video/mp4", as_attachment=False)
+        if mimetype="video/mp4":
+            return send_file(target, mimetype="video/mp4", as_attachment=False)
+        else:
+            return send_file(target, mimetype="video/webm", as_attachment=False)
     raw_url = f"{GITHUB_RAW_BASE}/Videos/{urllib.parse.quote(safe_name)}"
     return redirect(raw_url, code=302)
 
