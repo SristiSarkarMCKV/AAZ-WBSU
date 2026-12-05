@@ -843,34 +843,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   </style>
 </head>
 <body class="{{ 'light-theme' if theme == 'Light' else '' }}">
-  <script>
-    (function syncDefaultThemeWithBrowser() {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get("theme")) {
-        return;
-      }
-      const prefersLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
-      const effectiveTheme = prefersLight ? "Light" : "Dark";
-      document.body.classList.toggle("light-theme", effectiveTheme === "Light");
-
-      const vid = document.getElementById("openingVideo");
-      const source = vid ? vid.querySelector("source") : null;
-      if (source) {
-        source.src = effectiveTheme === "Light"
-          ? "{{ light_video_url }}"
-          : "{{ dark_video_url }}";
-        if (vid) {
-          vid.load();
-        }
-      }
-    })();
-  </script>
-
-  <!-- Website opening video screen with explicit video/mp4 source -->
+  <!-- Website opening video screen -->
   <div id="openingVideoScreen" class="opening-video-screen hidden" aria-hidden="true">
-    <video id="openingVideo" autoplay muted playsinline preload="auto">
-      <source src="{{ loading_video_url }}" type="video/mp4" />
-    </video>
+    <video id="openingVideo" autoplay muted playsinline preload="auto" src="{{ loading_video_url }}"></video>
   </div>
 
   <nav class="top-nav-bar" aria-label="Primary Navigation">
@@ -1041,16 +1016,32 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       }
     }
 
-    (function playIntroVideoOnSiteOpen() {
+    function resolveActiveTheme() {
+      const params = new URLSearchParams(window.location.search);
+      const explicit = params.get("theme");
+      if (explicit === "Light" || explicit === "Dark") {
+        return explicit;
+      }
+      const prefersLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
+      return prefersLight ? "Light" : "Dark";
+    }
+
+    (function initThemeAndIntroVideo() {
+      const activeTheme = resolveActiveTheme();
+      const isLight = activeTheme === "Light";
+      document.body.classList.toggle("light-theme", isLight);
+
+      const expectedVideoUrl = isLight
+        ? "{{ light_video_url }}"
+        : "{{ dark_video_url }}";
+
       const urlParams = new URLSearchParams(window.location.search);
-      // Only skip intro video when switching tabs or theme buttons
       if (urlParams.get("nav") === "1") {
         return;
       }
 
       const screen = document.getElementById("openingVideoScreen");
       const vid = document.getElementById("openingVideo");
-      const source = vid ? vid.querySelector("source") : null;
       if (!screen || !vid) {
         return;
       }
@@ -1059,17 +1050,19 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       vid.defaultMuted = true;
       vid.playsInline = true;
 
+      if (vid.getAttribute("src") !== expectedVideoUrl) {
+        vid.setAttribute("src", expectedVideoUrl);
+        vid.load();
+      }
+
       vid.addEventListener("playing", function () {
         screen.classList.remove("hidden");
       }, { once: true });
 
       vid.addEventListener("ended", hideOpeningScreen, { once: true });
       vid.addEventListener("error", hideOpeningScreen, { once: true });
-      if (source) {
-        source.addEventListener("error", hideOpeningScreen, { once: true });
-      }
 
-      const tryPlay = function () {
+      const attemptPlay = function () {
         const p = vid.play();
         if (p !== undefined) {
           p.then(function () {
@@ -1081,10 +1074,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       };
 
       if (vid.readyState >= 2) {
-        tryPlay();
+        attemptPlay();
       } else {
-        vid.addEventListener("loadeddata", tryPlay, { once: true });
-        vid.load();
+        vid.addEventListener("loadeddata", attemptPlay, { once: true });
       }
     })();
 
