@@ -700,6 +700,19 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       position: relative;
     }
 
+    .notices-empty-box {
+      max-width: 820px;
+      margin: 0 auto 64px auto;
+      border-radius: 12px;
+      border: 2px solid var(--subheading-color);
+      background-color: #ffffff;
+      color: #09223b;
+      padding: 18px 22px;
+      font-size: 0.98rem;
+      line-height: 1.65;
+      text-align: center;
+    }
+
     .notices-vertical-track {
       display: flex;
       flex-direction: column;
@@ -1218,7 +1231,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           </div>
         </div>
       {% else %}
-        <p class="muted-copy">No published notice PDFs found in <code>Notices/</code> yet.</p>
+        <div class="notices-empty-box">No published notice PDFs found in <code>Notices/</code> yet.</div>
       {% endif %}
 
       <h2 class="section-header">Vision of AAZ</h2>
