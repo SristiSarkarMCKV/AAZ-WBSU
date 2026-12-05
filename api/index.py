@@ -314,8 +314,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --contact-heading: #9ad2ff;
       --bottom-bar-bg: #010409;
       --bottom-bar-text: #8ab4dc;
-      --loader-bg: linear-gradient(160deg, #051121 0%, #091d36 52%, #051224 100%);
-      --light-video-screen-bg: #CFE6FC;
+      --dark-video-screen-bg: #191970;
+      --light-video-screen-bg: #F0F8FF;
+      --loader-bg: #191970;
       --logo-filter: drop-shadow(0 0 14px rgba(154, 214, 255, 0.55)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.65));
       --scrollbar-track: #07172b;
       --scrollbar-thumb: #d62828;
@@ -341,8 +342,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --contact-heading: #062547;
       --bottom-bar-bg: #5889bf;
       --bottom-bar-text: #061d36;
-      --loader-bg: #CFE6FC;
-      --light-video-screen-bg: #CFE6FC;
+      --dark-video-screen-bg: #191970;
+      --light-video-screen-bg: #F0F8FF;
+      --loader-bg: #F0F8FF;
       --logo-filter: drop-shadow(0 4px 12px rgba(6, 37, 71, 0.35)) contrast(1.08);
       --scrollbar-track: #d9ecff;
       --scrollbar-thumb: #d62828;
@@ -395,7 +397,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       height: 100vh;
       height: 100dvh;
       z-index: 20000;
-      background: var(--loader-bg);
+      background: #191970;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -405,8 +407,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       transition: opacity 0.35s ease;
     }
 
+    .opening-video-screen.dark-video-screen {
+      background: #191970;
+    }
+
     .opening-video-screen.light-video-screen {
-      background: #CFE6FC;
+      background: #F0F8FF;
     }
 
     .opening-video-screen.hidden {
@@ -1067,9 +1073,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     const EARLY_VIDEO = document.getElementById("openingVideo");
     if (EARLY_SCREEN) {
       EARLY_SCREEN.classList.toggle("light-video-screen", IS_LIGHT_THEME);
-      if (IS_LIGHT_THEME) {
-        EARLY_SCREEN.style.background = "#CFE6FC";
-      }
+      EARLY_SCREEN.classList.toggle("dark-video-screen", !IS_LIGHT_THEME);
+      EARLY_SCREEN.style.background = IS_LIGHT_THEME ? "#F0F8FF" : "#191970";
     }
     if (SHOULD_PLAY_FIRST_OPEN_VIDEO && EARLY_SCREEN && EARLY_VIDEO) {
       markIntroPlayedInSession();
