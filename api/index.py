@@ -314,7 +314,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --contact-heading: #9ad2ff;
       --bottom-bar-bg: #010409;
       --bottom-bar-text: #8ab4dc;
-      --loader-bg: #051121;
+      --loader-bg: linear-gradient(160deg, #051121 0%, #091d36 52%, #051224 100%);
       --logo-filter: drop-shadow(0 0 14px rgba(154, 214, 255, 0.55)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.65));
       --scrollbar-track: #07172b;
       --scrollbar-thumb: #d62828;
@@ -340,7 +340,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --contact-heading: #062547;
       --bottom-bar-bg: #5889bf;
       --bottom-bar-text: #061d36;
-      --loader-bg: #d9ecff;
+      --loader-bg: linear-gradient(160deg, #cce6ff 0%, #e5f2ff 52%, #d2e9ff 100%);
       --logo-filter: drop-shadow(0 4px 12px rgba(6, 37, 71, 0.35)) contrast(1.08);
       --scrollbar-track: #d9ecff;
       --scrollbar-thumb: #d62828;
@@ -385,7 +385,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       transition: background 0.25s ease, color 0.25s ease;
     }
 
-    /* Website opening video screen: always fits full screen with entire video visible */
+    /* Website opening video screen: seamless blend with theme background */
     .opening-video-screen {
       position: fixed;
       inset: 0;
@@ -397,7 +397,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 12px;
+      padding: 0;
       opacity: 1;
       transition: opacity 0.35s ease;
     }
@@ -415,6 +415,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       height: auto;
       object-fit: contain;
       display: block;
+      -webkit-mask-image: radial-gradient(ellipse 92% 92% at 50% 50%, #000 76%, rgba(0, 0, 0, 0) 100%);
+      mask-image: radial-gradient(ellipse 92% 92% at 50% 50%, #000 76%, rgba(0, 0, 0, 0) 100%);
     }
 
     .top-nav-bar {
@@ -980,10 +982,74 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   </style>
 </head>
 <body class="{{ 'light-theme' if theme == 'Light' else '' }}">
-  <!-- Website opening video screen -->
-  <div id="openingVideoScreen" class="opening-video-screen hidden" aria-hidden="true">
+  <!-- Website opening video screen: shown immediately on initial load -->
+  <div id="openingVideoScreen" class="opening-video-screen {{ 'hidden' if skip_intro else '' }}" aria-hidden="true">
     <video id="openingVideo" autoplay muted playsinline preload="auto" src="{{ loading_video_url }}"></video>
   </div>
+
+  <script>
+    const THEME_STORAGE_KEY = "aaz_wbsu_selected_theme";
+
+    function hideOpeningScreen() {
+      const screen = document.getElementById("openingVideoScreen");
+      if (screen) {
+        screen.classList.add("hidden");
+      }
+    }
+
+    function detectBrowserTheme() {
+      if (!window.matchMedia) {
+        return "Dark";
+      }
+      const lightQuery = window.matchMedia("(prefers-color-scheme: light)");
+      const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+      if (lightQuery && lightQuery.matches) {
+        return "Light";
+      }
+      if (darkQuery && darkQuery.matches) {
+        return "Dark";
+      }
+      return "Dark";
+    }
+
+    function resolveActiveTheme() {
+      const params = new URLSearchParams(window.location.search);
+      const urlTheme = params.get("theme");
+      if (urlTheme === "Light" || urlTheme === "Dark") {
+        try {
+          sessionStorage.setItem(THEME_STORAGE_KEY, urlTheme);
+        } catch (_) {}
+        return urlTheme;
+      }
+
+      try {
+        const storedTheme = sessionStorage.getItem(THEME_STORAGE_KEY);
+        if (storedTheme === "Light" || storedTheme === "Dark") {
+          return storedTheme;
+        }
+      } catch (_) {}
+
+      return detectBrowserTheme();
+    }
+
+    const ACTIVE_THEME = resolveActiveTheme();
+    const IS_LIGHT_THEME = ACTIVE_THEME === "Light";
+    document.body.classList.toggle("light-theme", IS_LIGHT_THEME);
+
+    const EARLY_VIDEO = document.getElementById("openingVideo");
+    if (EARLY_VIDEO) {
+      const targetVideoUrl = IS_LIGHT_THEME
+        ? "{{ light_video_url }}"
+        : "{{ dark_video_url }}";
+      EARLY_VIDEO.muted = true;
+      EARLY_VIDEO.defaultMuted = true;
+      EARLY_VIDEO.playsInline = true;
+      if (EARLY_VIDEO.getAttribute("src") !== targetVideoUrl) {
+        EARLY_VIDEO.setAttribute("src", targetVideoUrl);
+        EARLY_VIDEO.load();
+      }
+    }
+  </script>
 
   <nav class="top-nav-bar" aria-label="Primary Navigation">
     <div class="nav-spacer"></div>
@@ -1165,50 +1231,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   </footer>
 
   <script>
-    const THEME_STORAGE_KEY = "aaz_wbsu_selected_theme";
-
-    function hideOpeningScreen() {
-      const screen = document.getElementById("openingVideoScreen");
-      if (screen) {
-        screen.classList.add("hidden");
-      }
-    }
-
-    function detectBrowserTheme() {
-      if (!window.matchMedia) {
-        return "Dark";
-      }
-      const lightQuery = window.matchMedia("(prefers-color-scheme: light)");
-      const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
-      if (lightQuery && lightQuery.matches) {
-        return "Light";
-      }
-      if (darkQuery && darkQuery.matches) {
-        return "Dark";
-      }
-      return "Dark";
-    }
-
-    function resolveActiveTheme() {
-      const params = new URLSearchParams(window.location.search);
-      const urlTheme = params.get("theme");
-      if (urlTheme === "Light" || urlTheme === "Dark") {
-        try {
-          sessionStorage.setItem(THEME_STORAGE_KEY, urlTheme);
-        } catch (_) {}
-        return urlTheme;
-      }
-
-      try {
-        const storedTheme = sessionStorage.getItem(THEME_STORAGE_KEY);
-        if (storedTheme === "Light" || storedTheme === "Dark") {
-          return storedTheme;
-        }
-      } catch (_) {}
-
-      return detectBrowserTheme();
-    }
-
     function syncNavigationThemeLinks(activeTheme) {
       document.querySelectorAll(".page-tab-link[href]").forEach(function (link) {
         try {
@@ -1220,15 +1242,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       });
     }
 
-    (function initThemeAndIntroVideo() {
-      const activeTheme = resolveActiveTheme();
-      const isLight = activeTheme === "Light";
-      document.body.classList.toggle("light-theme", isLight);
-      syncNavigationThemeLinks(activeTheme);
+    (function finalizeIntroVideoPlayback() {
+      syncNavigationThemeLinks(ACTIVE_THEME);
 
-      const expectedVideoUrl = isLight
-        ? "{{ light_video_url }}"
-        : "{{ dark_video_url }}";
+      const urlParams = new URLSearchParams(window.location.search);
+      if (urlParams.get("nav") === "1") {
+        hideOpeningScreen();
+        return;
+      }
 
       const screen = document.getElementById("openingVideoScreen");
       const vid = document.getElementById("openingVideo");
@@ -1236,37 +1257,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         return;
       }
 
-      vid.muted = true;
-      vid.defaultMuted = true;
-      vid.playsInline = true;
-
-      if (vid.getAttribute("src") !== expectedVideoUrl) {
-        vid.setAttribute("src", expectedVideoUrl);
-        vid.load();
-      }
-
-      vid.addEventListener("playing", function () {
-        screen.classList.remove("hidden");
-      }, { once: true });
-
       vid.addEventListener("ended", hideOpeningScreen, { once: true });
       vid.addEventListener("error", hideOpeningScreen, { once: true });
 
-      const attemptPlay = function () {
-        const p = vid.play();
-        if (p !== undefined) {
-          p.then(function () {
-            screen.classList.remove("hidden");
-          }).catch(function () {
-            hideOpeningScreen();
-          });
-        }
-      };
-
-      if (vid.readyState >= 2) {
-        attemptPlay();
-      } else {
-        vid.addEventListener("loadeddata", attemptPlay, { once: true });
+      const p = vid.play();
+      if (p !== undefined) {
+        p.catch(function () {
+          hideOpeningScreen();
+        });
       }
     })();
 
@@ -1370,6 +1368,8 @@ def home():
     if theme not in ("Light", "Dark"):
         theme = "Dark"
 
+    skip_intro = request.args.get("nav") == "1"
+
     logo_uri = get_transparent_logo_uri()
 
     dark_video_url = f"{GITHUB_RAW_BASE}/Videos/Dark_theme.mp4"
@@ -1417,6 +1417,7 @@ def home():
         page=page,
         pages=PAGES,
         theme=theme,
+        skip_intro=skip_intro,
         logo_uri=logo_uri,
         loading_video_url=loading_video_url,
         dark_video_url=dark_video_url,
