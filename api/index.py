@@ -843,7 +843,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   </style>
 </head>
 <body class="{{ 'light-theme' if theme == 'Light' else '' }}">
-  <!-- Website opening video screen shown only while video is actually playing -->
+  <!-- Website opening video screen shown while video actually plays -->
   <div id="openingVideoScreen" class="opening-video-screen hidden" aria-hidden="true">
     <video id="openingVideo" autoplay muted playsinline preload="metadata" src="{{ loading_video_url }}"></video>
   </div>
@@ -1052,7 +1052,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         vid.addEventListener("canplay", attemptPlay, { once: true });
       }
 
-      // Safety fallback so overlay never lingers
       setTimeout(function () {
         if (vid.paused || vid.ended) {
           hideOpeningScreen();
@@ -1158,7 +1157,7 @@ def home():
 
     logo_uri = get_transparent_logo_uri()
 
-    video_filename = "Light theme.mp4" if theme == "Light" else "Dark theme.mp4"
+    video_filename = "Light_theme.mp4" if theme == "Light" else "Dark_theme.mp4"
     loading_video_url = f"/video/{urllib.parse.quote(video_filename)}"
 
     gallery_items, gallery_duration = load_zip_gallery_items(seconds_per_image=4.0)
