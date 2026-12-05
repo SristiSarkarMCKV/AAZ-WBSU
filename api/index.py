@@ -181,6 +181,21 @@ _GALLERY_CACHE: list[tuple[str, str]] | None = None
 _LOGO_CACHE: str | None = None
 
 
+def _is_mobile_user_agent(user_agent: str) -> bool:
+    ua = (user_agent or "").lower()
+    mobile_tokens = (
+        "android",
+        "iphone",
+        "ipod",
+        "ipad",
+        "windows phone",
+        "mobile",
+        "opera mini",
+        "blackberry",
+    )
+    return any(token in ua for token in mobile_tokens)
+
+
 def _sanitize_ascii_filename(filename: str) -> str:
     ascii_chars = [ch if ch.isalnum() or ch in ("-", "_", ".") else "_" for ch in filename]
     cleaned = "".join(ascii_chars).strip("_")
@@ -1014,6 +1029,37 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     const MOBILE_VIEWPORT_CONTENT = "width=device-width, initial-scale=1.0";
     const DESKTOP_VIDEO_VIEWPORT_CONTENT = "width=1280";
 
+    const VIDEO_URLS = {
+      desktop: {
+        Dark: "{{ dark_video_url }}",
+        Light: "{{ light_video_url }}"
+      },
+      mobile: {
+        Dark: "{{ dark_mobile_video_url }}",
+        Light: "{{ light_mobile_video_url }}"
+      }
+    };
+
+    const SERVER_IS_MOBILE = {{ 'true' if is_mobile_ua else 'false' }};
+
+    function isMobileDevice() {
+      const ua = navigator.userAgent || "";
+      const uaMobile = /Android|iPhone|iPod|iPad|Windows Phone|Mobile|BlackBerry|Opera Mini/i.test(ua);
+      const narrowScreen = window.matchMedia
+        ? window.matchMedia("(max-width: 768px)").matches
+        : (window.innerWidth || screen.width || 0) <= 768;
+      const coarsePointer = window.matchMedia
+        ? window.matchMedia("(pointer: coarse)").matches
+        : false;
+      return Boolean(uaMobile || narrowScreen || (coarsePointer && (window.innerWidth || screen.width || 0) <= 900) || SERVER_IS_MOBILE);
+    }
+
+    function selectIntroVideoUrl(themeName) {
+      const mode = isMobileDevice() ? "mobile" : "desktop";
+      const palette = VIDEO_URLS[mode] || VIDEO_URLS.desktop;
+      return palette[themeName] || palette.Dark;
+    }
+
     function setViewportForVideo(isVideoActive) {
       const meta = document.getElementById("viewportMeta") || document.querySelector('meta[name="viewport"]');
       if (meta) {
@@ -1102,9 +1148,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     if (SHOULD_PLAY_FIRST_OPEN_VIDEO && EARLY_SCREEN && EARLY_VIDEO) {
       setViewportForVideo(true);
       markIntroPlayedInSession();
-      const targetVideoUrl = IS_LIGHT_THEME
-        ? "{{ light_video_url }}"
-        : "{{ dark_video_url }}";
+      const targetVideoUrl = selectIntroVideoUrl(ACTIVE_THEME);
       EARLY_VIDEO.muted = true;
       EARLY_VIDEO.defaultMuted = true;
       EARLY_VIDEO.playsInline = true;
@@ -1438,12 +1482,19 @@ def home():
         theme = "Dark"
 
     skip_intro = request.args.get("nav") == "1"
+    is_mobile_ua = _is_mobile_user_agent(request.headers.get("User-Agent", ""))
 
     logo_uri = get_transparent_logo_uri()
 
     dark_video_url = f"{GITHUB_RAW_BASE}/Videos/Dark_theme.mp4"
     light_video_url = f"{GITHUB_RAW_BASE}/Videos/Light_theme.mp4"
-    loading_video_url = light_video_url if theme == "Light" else dark_video_url
+    dark_mobile_video_url = f"{GITHUB_RAW_BASE}/Videos/Dark_theme_mob.mp4"
+    light_mobile_video_url = f"{GITHUB_RAW_BASE}/Videos/Light_theme_mob.mp4"
+
+    if is_mobile_ua:
+        loading_video_url = light_mobile_video_url if theme == "Light" else dark_mobile_video_url
+    else:
+        loading_video_url = light_video_url if theme == "Light" else dark_video_url
 
     gallery_items, gallery_duration = load_zip_gallery_items(seconds_per_image=4.0)
 
@@ -1487,10 +1538,13 @@ def home():
         pages=PAGES,
         theme=theme,
         skip_intro=skip_intro,
+        is_mobile_ua=is_mobile_ua,
         logo_uri=logo_uri,
         loading_video_url=loading_video_url,
         dark_video_url=dark_video_url,
         light_video_url=light_video_url,
+        dark_mobile_video_url=dark_mobile_video_url,
+        light_mobile_video_url=light_mobile_video_url,
         org_title_line_1=ORG_TITLE_LINE_1,
         org_title_line_2=ORG_TITLE_LINE_2,
         org_title_full=ORG_TITLE_FULL,
