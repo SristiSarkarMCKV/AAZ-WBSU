@@ -385,7 +385,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       transition: background 0.25s ease, color 0.25s ease;
     }
 
-    /* Website opening video screen: edge-feathered full-screen overlay across all themes */
+    /* Website opening video screen: full frame visible on mobile and desktop */
     .opening-video-screen {
       position: fixed;
       inset: 0;
@@ -410,19 +410,15 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     .opening-video-screen video {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      object-fit: contain;
       display: block;
       mix-blend-mode: normal;
-      -webkit-mask-image:
-        linear-gradient(to right, rgba(0, 0, 0, 0) 0%, #000 8%, #000 92%, rgba(0, 0, 0, 0) 100%),
-        linear-gradient(to bottom, rgba(0, 0, 0, 0) 0%, #000 10%, #000 90%, rgba(0, 0, 0, 0) 100%);
-      -webkit-mask-composite: source-in;
-      mask-image:
-        linear-gradient(to right, rgba(0, 0, 0, 0) 0%, #000 8%, #000 92%, rgba(0, 0, 0, 0) 100%),
-        linear-gradient(to bottom, rgba(0, 0, 0, 0) 0%, #000 10%, #000 90%, rgba(0, 0, 0, 0) 100%);
-      mask-composite: intersect;
+      -webkit-mask-image: radial-gradient(ellipse 92% 92% at 50% 50%, #000 76%, rgba(0, 0, 0, 0) 100%);
+      mask-image: radial-gradient(ellipse 92% 92% at 50% 50%, #000 76%, rgba(0, 0, 0, 0) 100%);
     }
 
     .top-nav-bar {
