@@ -315,7 +315,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --bottom-bar-bg: #010409;
       --bottom-bar-text: #8ab4dc;
       --dark-video-screen-bg: #191970;
-      --light-video-screen-bg: #F0F8FF;
+      --light-video-screen-bg: radial-gradient(circle at 50% 45%, #BFE4FB 0%, #A6D5F6 58%, #9BCBF0 100%);
       --loader-bg: #191970;
       --logo-filter: drop-shadow(0 0 14px rgba(154, 214, 255, 0.55)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.65));
       --scrollbar-track: #07172b;
@@ -343,8 +343,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --bottom-bar-bg: #5889bf;
       --bottom-bar-text: #061d36;
       --dark-video-screen-bg: #191970;
-      --light-video-screen-bg: #F0F8FF;
-      --loader-bg: #F0F8FF;
+      --light-video-screen-bg: radial-gradient(circle at 50% 45%, #BFE4FB 0%, #A6D5F6 58%, #9BCBF0 100%);
+      --loader-bg: radial-gradient(circle at 50% 45%, #BFE4FB 0%, #A6D5F6 58%, #9BCBF0 100%);
       --logo-filter: drop-shadow(0 4px 12px rgba(6, 37, 71, 0.35)) contrast(1.08);
       --scrollbar-track: #d9ecff;
       --scrollbar-thumb: #d62828;
@@ -412,7 +412,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     .opening-video-screen.light-video-screen {
-      background: #F0F8FF;
+      background-color: #A6D5F6;
+      background-image: radial-gradient(circle at 50% 45%, #BFE4FB 0%, #A6D5F6 58%, #9BCBF0 100%);
     }
 
     .opening-video-screen.hidden {
@@ -1074,7 +1075,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     if (EARLY_SCREEN) {
       EARLY_SCREEN.classList.toggle("light-video-screen", IS_LIGHT_THEME);
       EARLY_SCREEN.classList.toggle("dark-video-screen", !IS_LIGHT_THEME);
-      EARLY_SCREEN.style.background = IS_LIGHT_THEME ? "#F0F8FF" : "#191970";
+      if (IS_LIGHT_THEME) {
+        EARLY_SCREEN.style.backgroundColor = "#A6D5F6";
+        EARLY_SCREEN.style.backgroundImage = "radial-gradient(circle at 50% 45%, #BFE4FB 0%, #A6D5F6 58%, #9BCBF0 100%)";
+      } else {
+        EARLY_SCREEN.style.backgroundColor = "#191970";
+        EARLY_SCREEN.style.backgroundImage = "none";
+      }
     }
     if (SHOULD_PLAY_FIRST_OPEN_VIDEO && EARLY_SCREEN && EARLY_VIDEO) {
       markIntroPlayedInSession();
