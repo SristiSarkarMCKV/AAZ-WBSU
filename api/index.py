@@ -288,7 +288,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta id="viewportMeta" name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Alumni Association of Zoology — WBSU</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -314,9 +314,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --contact-heading: #9ad2ff;
       --bottom-bar-bg: #010409;
       --bottom-bar-text: #8ab4dc;
-      --dark-video-screen-bg: #191970;
+      --dark-video-screen-bg: radial-gradient(circle at 50% 45%, #0D3682 0%, #0A2D6E 58%, #072357 100%);
       --light-video-screen-bg: radial-gradient(circle at 50% 45%, #BFE4FB 0%, #A6D5F6 58%, #9BCBF0 100%);
-      --loader-bg: #191970;
+      --loader-bg: radial-gradient(circle at 50% 45%, #0D3682 0%, #0A2D6E 58%, #072357 100%);
       --logo-filter: drop-shadow(0 0 14px rgba(154, 214, 255, 0.55)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.65));
       --scrollbar-track: #07172b;
       --scrollbar-thumb: #d62828;
@@ -342,7 +342,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --contact-heading: #062547;
       --bottom-bar-bg: #5889bf;
       --bottom-bar-text: #061d36;
-      --dark-video-screen-bg: #191970;
+      --dark-video-screen-bg: radial-gradient(circle at 50% 45%, #0D3682 0%, #0A2D6E 58%, #072357 100%);
       --light-video-screen-bg: radial-gradient(circle at 50% 45%, #BFE4FB 0%, #A6D5F6 58%, #9BCBF0 100%);
       --loader-bg: radial-gradient(circle at 50% 45%, #BFE4FB 0%, #A6D5F6 58%, #9BCBF0 100%);
       --logo-filter: drop-shadow(0 4px 12px rgba(6, 37, 71, 0.35)) contrast(1.08);
@@ -389,7 +389,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       transition: background 0.25s ease, color 0.25s ease;
     }
 
-    /* Website opening video screen: full frame visible on mobile and desktop */
+    /* Website opening video screen: full-bleed desktop framing */
     .opening-video-screen {
       position: fixed;
       inset: 0;
@@ -397,7 +397,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       height: 100vh;
       height: 100dvh;
       z-index: 20000;
-      background: #191970;
+      background-color: #0A2D6E;
+      background-image: radial-gradient(circle at 50% 45%, #0D3682 0%, #0A2D6E 58%, #072357 100%);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -408,7 +409,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     .opening-video-screen.dark-video-screen {
-      background: #191970;
+      background-color: #0A2D6E;
+      background-image: radial-gradient(circle at 50% 45%, #0D3682 0%, #0A2D6E 58%, #072357 100%);
     }
 
     .opening-video-screen.light-video-screen {
@@ -423,15 +425,19 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     .opening-video-screen video {
-      max-width: 100%;
-      max-height: 100%;
-      width: auto;
-      height: auto;
-      object-fit: contain;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
       display: block;
       mix-blend-mode: normal;
-      -webkit-mask-image: radial-gradient(ellipse 92% 92% at 50% 50%, #000 76%, rgba(0, 0, 0, 0) 100%);
-      mask-image: radial-gradient(ellipse 92% 92% at 50% 50%, #000 76%, rgba(0, 0, 0, 0) 100%);
+      -webkit-mask-image:
+        linear-gradient(to right, rgba(0, 0, 0, 0) 0%, #000 8%, #000 92%, rgba(0, 0, 0, 0) 100%),
+        linear-gradient(to bottom, rgba(0, 0, 0, 0) 0%, #000 10%, #000 90%, rgba(0, 0, 0, 0) 100%);
+      -webkit-mask-composite: source-in;
+      mask-image:
+        linear-gradient(to right, rgba(0, 0, 0, 0) 0%, #000 8%, #000 92%, rgba(0, 0, 0, 0) 100%),
+        linear-gradient(to bottom, rgba(0, 0, 0, 0) 0%, #000 10%, #000 90%, rgba(0, 0, 0, 0) 100%);
+      mask-composite: intersect;
     }
 
     .top-nav-bar {
@@ -1005,12 +1011,22 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   <script>
     const THEME_STORAGE_KEY = "aaz_wbsu_selected_theme";
     const INTRO_PLAYED_KEY = "aaz_wbsu_intro_played";
+    const MOBILE_VIEWPORT_CONTENT = "width=device-width, initial-scale=1.0";
+    const DESKTOP_VIDEO_VIEWPORT_CONTENT = "width=1280";
+
+    function setViewportForVideo(isVideoActive) {
+      const meta = document.getElementById("viewportMeta") || document.querySelector('meta[name="viewport"]');
+      if (meta) {
+        meta.setAttribute("content", isVideoActive ? DESKTOP_VIDEO_VIEWPORT_CONTENT : MOBILE_VIEWPORT_CONTENT);
+      }
+    }
 
     function hideOpeningScreen() {
       const screen = document.getElementById("openingVideoScreen");
       if (screen) {
         screen.classList.add("hidden");
       }
+      setViewportForVideo(false);
     }
 
     function hasIntroAlreadyPlayedInSession() {
@@ -1079,11 +1095,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         EARLY_SCREEN.style.backgroundColor = "#A6D5F6";
         EARLY_SCREEN.style.backgroundImage = "radial-gradient(circle at 50% 45%, #BFE4FB 0%, #A6D5F6 58%, #9BCBF0 100%)";
       } else {
-        EARLY_SCREEN.style.backgroundColor = "#191970";
-        EARLY_SCREEN.style.backgroundImage = "none";
+        EARLY_SCREEN.style.backgroundColor = "#0A2D6E";
+        EARLY_SCREEN.style.backgroundImage = "radial-gradient(circle at 50% 45%, #0D3682 0%, #0A2D6E 58%, #072357 100%)";
       }
     }
     if (SHOULD_PLAY_FIRST_OPEN_VIDEO && EARLY_SCREEN && EARLY_VIDEO) {
+      setViewportForVideo(true);
       markIntroPlayedInSession();
       const targetVideoUrl = IS_LIGHT_THEME
         ? "{{ light_video_url }}"
@@ -1304,6 +1321,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       const screen = document.getElementById("openingVideoScreen");
       const vid = document.getElementById("openingVideo");
       if (!screen || !vid) {
+        setViewportForVideo(false);
         return;
       }
 
