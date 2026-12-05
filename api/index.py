@@ -843,6 +843,29 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   </style>
 </head>
 <body class="{{ 'light-theme' if theme == 'Light' else '' }}">
+  <script>
+    (function syncDefaultThemeWithBrowser() {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("theme")) {
+        return;
+      }
+      const prefersLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
+      const effectiveTheme = prefersLight ? "Light" : "Dark";
+      document.body.classList.toggle("light-theme", effectiveTheme === "Light");
+
+      const vid = document.getElementById("openingVideo");
+      const source = vid ? vid.querySelector("source") : null;
+      if (source) {
+        source.src = effectiveTheme === "Light"
+          ? "{{ light_video_url }}"
+          : "{{ dark_video_url }}";
+        if (vid) {
+          vid.load();
+        }
+      }
+    })();
+  </script>
+
   <!-- Website opening video screen with explicit video/mp4 source -->
   <div id="openingVideoScreen" class="opening-video-screen hidden" aria-hidden="true">
     <video id="openingVideo" autoplay muted playsinline preload="auto">
@@ -1114,8 +1137,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
     function toggleTheme() {
       const url = new URL(window.location.href);
-      const current = url.searchParams.get("theme") || "Dark";
-      const next = current === "Light" ? "Dark" : "Light";
+      const isLightNow = document.body.classList.contains("light-theme");
+      const next = isLightNow ? "Dark" : "Light";
       url.searchParams.set("theme", next);
       url.searchParams.set("nav", "1");
       window.location.href = url.toString();
@@ -1164,8 +1187,9 @@ def home():
 
     logo_uri = get_transparent_logo_uri()
 
-    video_filename = "Light_theme.mp4" if theme == "Light" else "Dark_theme.mp4"
-    loading_video_url = f"{GITHUB_RAW_BASE}/Videos/{video_filename}"
+    dark_video_url = f"{GITHUB_RAW_BASE}/Videos/Dark_theme.mp4"
+    light_video_url = f"{GITHUB_RAW_BASE}/Videos/Light_theme.mp4"
+    loading_video_url = light_video_url if theme == "Light" else dark_video_url
 
     gallery_items, gallery_duration = load_zip_gallery_items(seconds_per_image=4.0)
 
@@ -1199,6 +1223,8 @@ def home():
         theme=theme,
         logo_uri=logo_uri,
         loading_video_url=loading_video_url,
+        dark_video_url=dark_video_url,
+        light_video_url=light_video_url,
         org_title_line_1=ORG_TITLE_LINE_1,
         org_title_line_2=ORG_TITLE_LINE_2,
         org_title_full=ORG_TITLE_FULL,
