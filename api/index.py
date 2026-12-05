@@ -315,7 +315,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --bottom-bar-bg: #010409;
       --bottom-bar-text: #8ab4dc;
       --loader-bg: linear-gradient(160deg, #051121 0%, #091d36 52%, #051224 100%);
-      --video-blend: screen;
       --logo-filter: drop-shadow(0 0 14px rgba(154, 214, 255, 0.55)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.65));
       --scrollbar-track: #07172b;
       --scrollbar-thumb: #d62828;
@@ -342,7 +341,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --bottom-bar-bg: #5889bf;
       --bottom-bar-text: #061d36;
       --loader-bg: linear-gradient(160deg, #cce6ff 0%, #e5f2ff 52%, #d2e9ff 100%);
-      --video-blend: multiply;
       --logo-filter: drop-shadow(0 4px 12px rgba(6, 37, 71, 0.35)) contrast(1.08);
       --scrollbar-track: #d9ecff;
       --scrollbar-thumb: #d62828;
@@ -387,7 +385,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       transition: background 0.25s ease, color 0.25s ease;
     }
 
-    /* Website opening video screen: seamless blend across all themes */
+    /* Website opening video screen: edge-feathered full-screen overlay across all themes */
     .opening-video-screen {
       position: fixed;
       inset: 0;
@@ -400,6 +398,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       align-items: center;
       justify-content: center;
       padding: 0;
+      overflow: hidden;
       opacity: 1;
       transition: opacity 0.35s ease;
     }
@@ -411,15 +410,19 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     .opening-video-screen video {
-      max-width: 100%;
-      max-height: 100%;
-      width: auto;
-      height: auto;
-      object-fit: contain;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
       display: block;
-      mix-blend-mode: var(--video-blend);
-      -webkit-mask-image: radial-gradient(ellipse 94% 94% at 50% 50%, #000 78%, rgba(0, 0, 0, 0) 100%);
-      mask-image: radial-gradient(ellipse 94% 94% at 50% 50%, #000 78%, rgba(0, 0, 0, 0) 100%);
+      mix-blend-mode: normal;
+      -webkit-mask-image:
+        linear-gradient(to right, rgba(0, 0, 0, 0) 0%, #000 8%, #000 92%, rgba(0, 0, 0, 0) 100%),
+        linear-gradient(to bottom, rgba(0, 0, 0, 0) 0%, #000 10%, #000 90%, rgba(0, 0, 0, 0) 100%);
+      -webkit-mask-composite: source-in;
+      mask-image:
+        linear-gradient(to right, rgba(0, 0, 0, 0) 0%, #000 8%, #000 92%, rgba(0, 0, 0, 0) 100%),
+        linear-gradient(to bottom, rgba(0, 0, 0, 0) 0%, #000 10%, #000 90%, rgba(0, 0, 0, 0) 100%);
+      mask-composite: intersect;
     }
 
     .top-nav-bar {
