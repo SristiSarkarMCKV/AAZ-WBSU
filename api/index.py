@@ -199,12 +199,11 @@ def get_published_notices() -> list[dict[str, str]]:
             if fname in seen_filenames:
                 continue
             seen_filenames.add(fname)
-            label = pdf_path.stem
             discovered.append(
                 {
                     "filename": fname,
                     "ascii_name": _sanitize_ascii_filename(fname),
-                    "label": label,
+                    "label": pdf_path.stem,
                     "raw_url": f"{GITHUB_RAW_BASE}/Notices/{urllib.parse.quote(fname)}",
                 }
             )
@@ -214,14 +213,12 @@ def get_published_notices() -> list[dict[str, str]]:
         if not fname or fname in seen_filenames:
             continue
         seen_filenames.add(fname)
-        label = item.get("label") or Path(fname).stem
-        raw_url = item.get("raw_url") or f"{GITHUB_RAW_BASE}/Notices/{urllib.parse.quote(fname)}"
         discovered.append(
             {
                 "filename": fname,
                 "ascii_name": item.get("ascii_name") or _sanitize_ascii_filename(fname),
-                "label": label,
-                "raw_url": raw_url,
+                "label": item.get("label") or Path(fname).stem,
+                "raw_url": item.get("raw_url") or f"{GITHUB_RAW_BASE}/Notices/{urllib.parse.quote(fname)}",
             }
         )
 
@@ -319,6 +316,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --bottom-bar-text: #8ab4dc;
       --loader-bg: #051121;
       --logo-filter: drop-shadow(0 0 14px rgba(154, 214, 255, 0.55)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.65));
+      --scrollbar-track: #07172b;
+      --scrollbar-thumb: #d62828;
+      --scrollbar-thumb-hover: #ef233c;
     }
 
     /* Light Theme */
@@ -342,10 +342,36 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --bottom-bar-text: #061d36;
       --loader-bg: #d9ecff;
       --logo-filter: drop-shadow(0 4px 12px rgba(6, 37, 71, 0.35)) contrast(1.08);
+      --scrollbar-track: #d9ecff;
+      --scrollbar-thumb: #d62828;
+      --scrollbar-thumb-hover: #b81d1d;
     }
 
     * {
       box-sizing: border-box;
+    }
+
+    html {
+      scrollbar-width: thin;
+      scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    }
+
+    html::-webkit-scrollbar {
+      width: 12px;
+    }
+
+    html::-webkit-scrollbar-track {
+      background: var(--scrollbar-track);
+    }
+
+    html::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb);
+      border-radius: 999px;
+      border: 2px solid var(--scrollbar-track);
+    }
+
+    html::-webkit-scrollbar-thumb:hover {
+      background: var(--scrollbar-thumb-hover);
     }
 
     html, body {
@@ -465,7 +491,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       text-align: center;
     }
 
-    @keyframes scrollLadybugAcrossScreen {
+    @keyframes scrollAcrossScreen {
       0% { transform: translateX(0%); }
       100% { transform: translateX(-50%); }
     }
@@ -497,7 +523,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     .hero-header {
-      margin: 0 auto 48px auto;
+      margin: 0 auto 68px auto;
       max-width: 980px;
       text-align: center;
       background: transparent;
@@ -569,37 +595,49 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       text-align: center;
     }
 
-    /* Ladybug scroll bar replacing image scroll bar */
-    .ladybug-scroll-wrapper {
+    /* Uncropped auto-scrolling strip (photos scroll bar) */
+    .auto-scroll-wrapper {
       width: 100%;
       overflow: hidden;
-      padding: 10px 0;
-      margin: 0 auto 36px auto;
-      border-top: 1px solid var(--nav-border);
-      border-bottom: 1px solid var(--nav-border);
-      background: var(--accent-soft);
-      border-radius: 999px;
+      padding: 14px 0;
+      margin: 0 auto 56px auto;
     }
 
-    .ladybug-scroll-track {
+    .auto-scroll-track {
       display: flex;
       align-items: center;
       width: max-content;
-      gap: 28px;
-      animation: scrollLadybugAcrossScreen 18s linear infinite;
+      gap: 18px;
+      animation-name: scrollAcrossScreen;
+      animation-timing-function: linear;
+      animation-iteration-count: infinite;
     }
 
-    .ladybug-scroll-wrapper:hover .ladybug-scroll-track {
+    .auto-scroll-wrapper:hover .auto-scroll-track {
       animation-play-state: paused;
     }
 
-    .ladybug-emoji-item {
-      font-size: 1.45rem;
-      line-height: 1;
-      user-select: none;
+    .scroll-slide-card {
+      flex: 0 0 auto;
+      height: 220px;
+      min-width: 150px;
+      max-width: 420px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
 
-    /* Vertical scrolling Notices box */
+    .scroll-slide-card img {
+      max-height: 100%;
+      max-width: 100%;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      display: block;
+      border-radius: 10px;
+    }
+
+    /* Vertical scrolling Notices box below the image scroll bar */
     @keyframes scrollNoticesVertical {
       0% { transform: translateY(0%); }
       100% { transform: translateY(-50%); }
@@ -967,13 +1005,17 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     </header>
 
     {% if page == "Home" %}
-      <div class="ladybug-scroll-wrapper" aria-label="Ladybug scroll bar">
-        <div class="ladybug-scroll-track">
-          {% for _ in range(28) %}
-            <span class="ladybug-emoji-item">🐞</span>
+      {% if gallery_items %}
+      <div class="auto-scroll-wrapper" aria-label="Auto-scrolling gallery from ZIP archives">
+        <div class="auto-scroll-track" style="animation-duration: {{ gallery_duration }}s;">
+          {% for uri, _ in gallery_items + gallery_items %}
+            <div class="scroll-slide-card">
+              <img src="{{ uri }}" alt="Alumni memory" />
+            </div>
           {% endfor %}
         </div>
       </div>
+      {% endif %}
 
       <h2 class="section-header" style="margin-top:24px;">Notices</h2>
       {% if notices %}
