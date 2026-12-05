@@ -13,6 +13,7 @@ app = Flask(__name__)
 BASE_DIR = Path(__file__).resolve().parent.parent
 IMAGES_DIR = BASE_DIR / "Images"
 MAGAZINES_DIR = BASE_DIR / "Magazines"
+NOTICES_DIR = BASE_DIR / "Notices"
 VIDEOS_DIR = BASE_DIR / "Videos"
 PDF_DIR = BASE_DIR / "pdfs"
 
@@ -161,6 +162,9 @@ MAGAZINE_ITEMS = [
     },
 ]
 
+# Optional explicit list; any PDFs uploaded into `Notices/` are also picked up automatically.
+NOTICE_ITEMS: list[dict[str, str]] = []
+
 NOTABLE_ALUMNI = [
     {"name": "Subhojit Das", "position": "Senior Scientist, ISRO", "email": "subhojit.das@example.com"},
     {"name": "Riya Chakraborty", "position": "IAS Officer, Govt. of West Bengal", "email": "riya.ias@example.com"},
@@ -175,6 +179,53 @@ CONTACT_INFO = {
 
 _GALLERY_CACHE: list[tuple[str, str]] | None = None
 _LOGO_CACHE: str | None = None
+
+
+def _sanitize_ascii_filename(filename: str) -> str:
+    ascii_chars = [ch if ch.isalnum() or ch in ("-", "_", ".") else "_" for ch in filename]
+    cleaned = "".join(ascii_chars).strip("_")
+    if not cleaned.lower().endswith(".pdf"):
+        cleaned = f"{cleaned or 'notice'}.pdf"
+    return cleaned
+
+
+def get_published_notices() -> list[dict[str, str]]:
+    discovered: list[dict[str, str]] = []
+    seen_filenames: set[str] = set()
+
+    if NOTICES_DIR.exists() and NOTICES_DIR.is_dir():
+        for pdf_path in sorted(NOTICES_DIR.glob("*.pdf"), key=lambda p: p.name.lower()):
+            fname = pdf_path.name
+            if fname in seen_filenames:
+                continue
+            seen_filenames.add(fname)
+            label = pdf_path.stem
+            discovered.append(
+                {
+                    "filename": fname,
+                    "ascii_name": _sanitize_ascii_filename(fname),
+                    "label": label,
+                    "raw_url": f"{GITHUB_RAW_BASE}/Notices/{urllib.parse.quote(fname)}",
+                }
+            )
+
+    for item in NOTICE_ITEMS:
+        fname = item.get("filename", "").strip()
+        if not fname or fname in seen_filenames:
+            continue
+        seen_filenames.add(fname)
+        label = item.get("label") or Path(fname).stem
+        raw_url = item.get("raw_url") or f"{GITHUB_RAW_BASE}/Notices/{urllib.parse.quote(fname)}"
+        discovered.append(
+            {
+                "filename": fname,
+                "ascii_name": item.get("ascii_name") or _sanitize_ascii_filename(fname),
+                "label": label,
+                "raw_url": raw_url,
+            }
+        )
+
+    return discovered
 
 
 def _fetch_bytes(local_path: Path, raw_url: str) -> bytes | None:
@@ -414,7 +465,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       text-align: center;
     }
 
-    @keyframes scrollAcrossScreen {
+    @keyframes scrollLadybugAcrossScreen {
       0% { transform: translateX(0%); }
       100% { transform: translateX(-50%); }
     }
@@ -446,7 +497,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     .hero-header {
-      margin: 0 auto 68px auto;
+      margin: 0 auto 48px auto;
       max-width: 980px;
       text-align: center;
       background: transparent;
@@ -518,46 +569,87 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       text-align: center;
     }
 
-    /* Uncropped auto-scrolling strip */
-    .auto-scroll-wrapper {
+    /* Ladybug scroll bar replacing image scroll bar */
+    .ladybug-scroll-wrapper {
       width: 100%;
       overflow: hidden;
-      padding: 14px 0;
-      margin: 0 auto 72px auto;
+      padding: 10px 0;
+      margin: 0 auto 36px auto;
+      border-top: 1px solid var(--nav-border);
+      border-bottom: 1px solid var(--nav-border);
+      background: var(--accent-soft);
+      border-radius: 999px;
     }
 
-    .auto-scroll-track {
+    .ladybug-scroll-track {
       display: flex;
       align-items: center;
       width: max-content;
-      gap: 18px;
-      animation-name: scrollAcrossScreen;
-      animation-timing-function: linear;
-      animation-iteration-count: infinite;
+      gap: 28px;
+      animation: scrollLadybugAcrossScreen 18s linear infinite;
     }
 
-    .auto-scroll-wrapper:hover .auto-scroll-track {
+    .ladybug-scroll-wrapper:hover .ladybug-scroll-track {
       animation-play-state: paused;
     }
 
-    .scroll-slide-card {
-      flex: 0 0 auto;
-      height: 220px;
-      min-width: 150px;
-      max-width: 420px;
+    .ladybug-emoji-item {
+      font-size: 1.45rem;
+      line-height: 1;
+      user-select: none;
+    }
+
+    /* Vertical scrolling Notices box */
+    @keyframes scrollNoticesVertical {
+      0% { transform: translateY(0%); }
+      100% { transform: translateY(-50%); }
+    }
+
+    .notices-vertical-box {
+      max-width: 820px;
+      height: 170px;
+      margin: 0 auto 64px auto;
+      overflow: hidden;
+      border-radius: 12px;
+      border: 1px solid var(--nav-border);
+      background: var(--accent-soft);
+      padding: 8px 18px;
+      position: relative;
+    }
+
+    .notices-vertical-track {
+      display: flex;
+      flex-direction: column;
+      animation: scrollNoticesVertical var(--notice-scroll-duration, 14s) linear infinite;
+    }
+
+    .notices-vertical-box:hover .notices-vertical-track {
+      animation-play-state: paused;
+    }
+
+    .notice-scroll-row {
       display: flex;
       align-items: center;
       justify-content: center;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--nav-border);
+      text-decoration: none;
+      color: var(--text-main);
+      font-weight: 600;
+      font-size: 1rem;
+      transition: color 0.2s ease, transform 0.15s ease;
     }
 
-    .scroll-slide-card img {
-      max-height: 100%;
-      max-width: 100%;
-      width: auto;
-      height: auto;
-      object-fit: contain;
-      display: block;
-      border-radius: 10px;
+    .notice-scroll-row:hover {
+      color: var(--heading-color);
+      transform: translateX(3px);
+    }
+
+    .notice-pdf-badge {
+      margin-left: 10px;
+      font-size: 0.78rem;
+      font-family: "Cinzel", Georgia, serif;
+      color: var(--subheading-color);
     }
 
     /* Committee members lined up one below the other: image LEFT, details RIGHT */
@@ -875,16 +967,31 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     </header>
 
     {% if page == "Home" %}
-      {% if gallery_items %}
-      <div class="auto-scroll-wrapper" aria-label="Auto-scrolling gallery from ZIP archives">
-        <div class="auto-scroll-track" style="animation-duration: {{ gallery_duration }}s;">
-          {% for uri, _ in gallery_items + gallery_items %}
-            <div class="scroll-slide-card">
-              <img src="{{ uri }}" alt="Alumni memory" />
-            </div>
+      <div class="ladybug-scroll-wrapper" aria-label="Ladybug scroll bar">
+        <div class="ladybug-scroll-track">
+          {% for _ in range(28) %}
+            <span class="ladybug-emoji-item">🐞</span>
           {% endfor %}
         </div>
       </div>
+
+      <h2 class="section-header" style="margin-top:24px;">Notices</h2>
+      {% if notices %}
+        <div class="notices-vertical-box" style="--notice-scroll-duration: {{ notice_scroll_duration }}s;">
+          <div class="notices-vertical-track">
+            {% for notice in notices + notices %}
+              <a class="notice-scroll-row"
+                 href="{{ notice.open_url }}"
+                 target="_blank"
+                 rel="noopener noreferrer">
+                <span>{{ notice.label }}</span>
+                <span class="notice-pdf-badge">[PDF]</span>
+              </a>
+            {% endfor %}
+          </div>
+        </div>
+      {% else %}
+        <p class="muted-copy">No published notice PDFs found in <code>Notices/</code> yet.</p>
       {% endif %}
 
       <h2 class="section-header">Vision of AAZ</h2>
@@ -1185,6 +1292,17 @@ def home():
 
     gallery_items, gallery_duration = load_zip_gallery_items(seconds_per_image=4.0)
 
+    published_notices = get_published_notices()
+    notice_rows = [
+        {
+            "filename": item["filename"],
+            "label": item["label"],
+            "open_url": f"/view-notice/{idx}",
+        }
+        for idx, item in enumerate(published_notices)
+    ]
+    notice_scroll_duration = max(len(notice_rows) * 3.5, 10.0)
+
     enriched_committee = []
     for idx, member in enumerate(COMMITTEE_MEMBERS):
         photo_uri = gallery_items[idx % len(gallery_items)][0] if gallery_items else logo_uri
@@ -1225,6 +1343,8 @@ def home():
         vision_text=VISION_TEXT,
         mission_intro=MISSION_INTRO,
         mission_pillars=MISSION_PILLARS,
+        notices=notice_rows,
+        notice_scroll_duration=notice_scroll_duration,
         gallery_items=gallery_items,
         gallery_duration=gallery_duration,
         committee=enriched_committee,
@@ -1233,6 +1353,32 @@ def home():
         magazines=magazine_rows,
         contact=CONTACT_INFO,
     )
+
+
+@app.route("/view-notice/<int:notice_idx>")
+def view_notice_inline(notice_idx: int):
+    published_notices = get_published_notices()
+    if notice_idx < 0 or notice_idx >= len(published_notices):
+        return Response("Notice not found", status=404)
+
+    item = published_notices[notice_idx]
+    try:
+        local_path = NOTICES_DIR / item["filename"]
+        pdf_bytes = _fetch_bytes(local_path, item["raw_url"])
+        if not pdf_bytes:
+            return redirect(item["raw_url"], code=302)
+
+        return Response(
+            pdf_bytes,
+            status=200,
+            headers={
+                "Content-Type": "application/pdf",
+                "Content-Disposition": f'inline; filename="{item["ascii_name"]}"',
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+    except Exception:
+        return redirect(item["raw_url"], code=302)
 
 
 @app.route("/view-magazine/<int:mag_idx>")
