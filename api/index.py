@@ -315,6 +315,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --bottom-bar-bg: #010409;
       --bottom-bar-text: #8ab4dc;
       --loader-bg: linear-gradient(160deg, #051121 0%, #091d36 52%, #051224 100%);
+      --light-video-screen-bg: #CFE6FC;
       --logo-filter: drop-shadow(0 0 14px rgba(154, 214, 255, 0.55)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.65));
       --scrollbar-track: #07172b;
       --scrollbar-thumb: #d62828;
@@ -340,7 +341,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --contact-heading: #062547;
       --bottom-bar-bg: #5889bf;
       --bottom-bar-text: #061d36;
-      --loader-bg: linear-gradient(160deg, #cce6ff 0%, #e5f2ff 52%, #d2e9ff 100%);
+      --loader-bg: #CFE6FC;
+      --light-video-screen-bg: #CFE6FC;
       --logo-filter: drop-shadow(0 4px 12px rgba(6, 37, 71, 0.35)) contrast(1.08);
       --scrollbar-track: #d9ecff;
       --scrollbar-thumb: #d62828;
@@ -401,6 +403,10 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       overflow: hidden;
       opacity: 1;
       transition: opacity 0.35s ease;
+    }
+
+    .opening-video-screen.light-video-screen {
+      background: #CFE6FC;
     }
 
     .opening-video-screen.hidden {
@@ -1059,6 +1065,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
     const EARLY_SCREEN = document.getElementById("openingVideoScreen");
     const EARLY_VIDEO = document.getElementById("openingVideo");
+    if (EARLY_SCREEN) {
+      EARLY_SCREEN.classList.toggle("light-video-screen", IS_LIGHT_THEME);
+      if (IS_LIGHT_THEME) {
+        EARLY_SCREEN.style.background = "#CFE6FC";
+      }
+    }
     if (SHOULD_PLAY_FIRST_OPEN_VIDEO && EARLY_SCREEN && EARLY_VIDEO) {
       markIntroPlayedInSession();
       const targetVideoUrl = IS_LIGHT_THEME
