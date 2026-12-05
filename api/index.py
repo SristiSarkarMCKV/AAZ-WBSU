@@ -315,6 +315,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --bottom-bar-bg: #010409;
       --bottom-bar-text: #8ab4dc;
       --loader-bg: linear-gradient(160deg, #051121 0%, #091d36 52%, #051224 100%);
+      --video-blend: screen;
       --logo-filter: drop-shadow(0 0 14px rgba(154, 214, 255, 0.55)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.65));
       --scrollbar-track: #07172b;
       --scrollbar-thumb: #d62828;
@@ -341,6 +342,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --bottom-bar-bg: #5889bf;
       --bottom-bar-text: #061d36;
       --loader-bg: linear-gradient(160deg, #cce6ff 0%, #e5f2ff 52%, #d2e9ff 100%);
+      --video-blend: multiply;
       --logo-filter: drop-shadow(0 4px 12px rgba(6, 37, 71, 0.35)) contrast(1.08);
       --scrollbar-track: #d9ecff;
       --scrollbar-thumb: #d62828;
@@ -385,7 +387,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       transition: background 0.25s ease, color 0.25s ease;
     }
 
-    /* Website opening video screen: seamless blend with theme background */
+    /* Website opening video screen: seamless blend across all themes */
     .opening-video-screen {
       position: fixed;
       inset: 0;
@@ -415,8 +417,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       height: auto;
       object-fit: contain;
       display: block;
-      -webkit-mask-image: radial-gradient(ellipse 92% 92% at 50% 50%, #000 76%, rgba(0, 0, 0, 0) 100%);
-      mask-image: radial-gradient(ellipse 92% 92% at 50% 50%, #000 76%, rgba(0, 0, 0, 0) 100%);
+      mix-blend-mode: var(--video-blend);
+      -webkit-mask-image: radial-gradient(ellipse 94% 94% at 50% 50%, #000 78%, rgba(0, 0, 0, 0) 100%);
+      mask-image: radial-gradient(ellipse 94% 94% at 50% 50%, #000 78%, rgba(0, 0, 0, 0) 100%);
     }
 
     .top-nav-bar {
@@ -982,19 +985,34 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   </style>
 </head>
 <body class="{{ 'light-theme' if theme == 'Light' else '' }}">
-  <!-- Website opening video screen: shown immediately on initial load -->
-  <div id="openingVideoScreen" class="opening-video-screen {{ 'hidden' if skip_intro else '' }}" aria-hidden="true">
+  <!-- Website opening video screen: plays only on first open in the browser session -->
+  <div id="openingVideoScreen" class="opening-video-screen hidden" aria-hidden="true">
     <video id="openingVideo" autoplay muted playsinline preload="auto" src="{{ loading_video_url }}"></video>
   </div>
 
   <script>
     const THEME_STORAGE_KEY = "aaz_wbsu_selected_theme";
+    const INTRO_PLAYED_KEY = "aaz_wbsu_intro_played";
 
     function hideOpeningScreen() {
       const screen = document.getElementById("openingVideoScreen");
       if (screen) {
         screen.classList.add("hidden");
       }
+    }
+
+    function hasIntroAlreadyPlayedInSession() {
+      try {
+        return sessionStorage.getItem(INTRO_PLAYED_KEY) === "1";
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function markIntroPlayedInSession() {
+      try {
+        sessionStorage.setItem(INTRO_PLAYED_KEY, "1");
+      } catch (_) {}
     }
 
     function detectBrowserTheme() {
@@ -1036,8 +1054,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     const IS_LIGHT_THEME = ACTIVE_THEME === "Light";
     document.body.classList.toggle("light-theme", IS_LIGHT_THEME);
 
+    const URL_PARAMS = new URLSearchParams(window.location.search);
+    const IS_INTERNAL_NAV = URL_PARAMS.get("nav") === "1";
+    const SHOULD_PLAY_FIRST_OPEN_VIDEO = !IS_INTERNAL_NAV && !hasIntroAlreadyPlayedInSession();
+
+    const EARLY_SCREEN = document.getElementById("openingVideoScreen");
     const EARLY_VIDEO = document.getElementById("openingVideo");
-    if (EARLY_VIDEO) {
+    if (SHOULD_PLAY_FIRST_OPEN_VIDEO && EARLY_SCREEN && EARLY_VIDEO) {
+      markIntroPlayedInSession();
       const targetVideoUrl = IS_LIGHT_THEME
         ? "{{ light_video_url }}"
         : "{{ dark_video_url }}";
@@ -1048,6 +1072,10 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         EARLY_VIDEO.setAttribute("src", targetVideoUrl);
         EARLY_VIDEO.load();
       }
+      EARLY_SCREEN.classList.remove("hidden");
+    } else {
+      markIntroPlayedInSession();
+      hideOpeningScreen();
     }
   </script>
 
@@ -1245,8 +1273,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     (function finalizeIntroVideoPlayback() {
       syncNavigationThemeLinks(ACTIVE_THEME);
 
-      const urlParams = new URLSearchParams(window.location.search);
-      if (urlParams.get("nav") === "1") {
+      if (!SHOULD_PLAY_FIRST_OPEN_VIDEO) {
         hideOpeningScreen();
         return;
       }
@@ -1322,6 +1349,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       try {
         sessionStorage.setItem(THEME_STORAGE_KEY, next);
       } catch (_) {}
+      markIntroPlayedInSession();
       url.searchParams.set("theme", next);
       url.searchParams.set("nav", "1");
       window.location.href = url.toString();
