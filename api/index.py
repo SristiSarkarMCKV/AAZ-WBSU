@@ -385,15 +385,19 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       transition: background 0.25s ease, color 0.25s ease;
     }
 
-    /* Website opening video screen */
+    /* Website opening video screen: always fits full screen with entire video visible */
     .opening-video-screen {
       position: fixed;
       inset: 0;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
       z-index: 20000;
       background: var(--loader-bg);
       display: flex;
       align-items: center;
       justify-content: center;
+      padding: 12px;
       opacity: 1;
       transition: opacity 0.35s ease;
     }
@@ -405,9 +409,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     .opening-video-screen video {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      display: block;
     }
 
     .top-nav-bar {
@@ -1158,6 +1165,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   </footer>
 
   <script>
+    const THEME_STORAGE_KEY = "aaz_wbsu_selected_theme";
+
     function hideOpeningScreen() {
       const screen = document.getElementById("openingVideoScreen");
       if (screen) {
@@ -1165,29 +1174,61 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       }
     }
 
+    function detectBrowserTheme() {
+      if (!window.matchMedia) {
+        return "Dark";
+      }
+      const lightQuery = window.matchMedia("(prefers-color-scheme: light)");
+      const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+      if (lightQuery && lightQuery.matches) {
+        return "Light";
+      }
+      if (darkQuery && darkQuery.matches) {
+        return "Dark";
+      }
+      return "Dark";
+    }
+
     function resolveActiveTheme() {
       const params = new URLSearchParams(window.location.search);
-      const explicit = params.get("theme");
-      if (explicit === "Light" || explicit === "Dark") {
-        return explicit;
+      const urlTheme = params.get("theme");
+      if (urlTheme === "Light" || urlTheme === "Dark") {
+        try {
+          sessionStorage.setItem(THEME_STORAGE_KEY, urlTheme);
+        } catch (_) {}
+        return urlTheme;
       }
-      const prefersLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
-      return prefersLight ? "Light" : "Dark";
+
+      try {
+        const storedTheme = sessionStorage.getItem(THEME_STORAGE_KEY);
+        if (storedTheme === "Light" || storedTheme === "Dark") {
+          return storedTheme;
+        }
+      } catch (_) {}
+
+      return detectBrowserTheme();
+    }
+
+    function syncNavigationThemeLinks(activeTheme) {
+      document.querySelectorAll(".page-tab-link[href]").forEach(function (link) {
+        try {
+          const parsed = new URL(link.href, window.location.origin);
+          parsed.searchParams.set("theme", activeTheme);
+          parsed.searchParams.set("nav", "1");
+          link.setAttribute("href", parsed.pathname + parsed.search);
+        } catch (_) {}
+      });
     }
 
     (function initThemeAndIntroVideo() {
       const activeTheme = resolveActiveTheme();
       const isLight = activeTheme === "Light";
       document.body.classList.toggle("light-theme", isLight);
+      syncNavigationThemeLinks(activeTheme);
 
       const expectedVideoUrl = isLight
         ? "{{ light_video_url }}"
         : "{{ dark_video_url }}";
-
-      const urlParams = new URLSearchParams(window.location.search);
-      if (urlParams.get("nav") === "1") {
-        return;
-      }
 
       const screen = document.getElementById("openingVideoScreen");
       const vid = document.getElementById("openingVideo");
@@ -1280,6 +1321,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       const url = new URL(window.location.href);
       const isLightNow = document.body.classList.contains("light-theme");
       const next = isLightNow ? "Dark" : "Light";
+      try {
+        sessionStorage.setItem(THEME_STORAGE_KEY, next);
+      } catch (_) {}
       url.searchParams.set("theme", next);
       url.searchParams.set("nav", "1");
       window.location.href = url.toString();
