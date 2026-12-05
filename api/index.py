@@ -308,7 +308,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       transition: background 0.25s ease, color 0.25s ease;
     }
 
-    /* Website opening video screen shown while video actually plays */
+    /* Website opening video screen */
     .opening-video-screen {
       position: fixed;
       inset: 0;
@@ -843,9 +843,11 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   </style>
 </head>
 <body class="{{ 'light-theme' if theme == 'Light' else '' }}">
-  <!-- Website opening video screen shown while video actually plays -->
+  <!-- Website opening video screen with explicit video/mp4 source -->
   <div id="openingVideoScreen" class="opening-video-screen hidden" aria-hidden="true">
-    <video id="openingVideo" autoplay muted playsinline preload="metadata" src="{{ loading_video_url }}"></video>
+    <video id="openingVideo" autoplay muted playsinline preload="auto">
+      <source src="{{ loading_video_url }}" type="video/mp4" />
+    </video>
   </div>
 
   <nav class="top-nav-bar" aria-label="Primary Navigation">
@@ -853,7 +855,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     <div class="page-tabs">
       {% for p in pages %}
         <a class="page-tab-link {{ 'active' if p == page else '' }}"
-           href="/?page={{ p | urlencode }}&theme={{ theme }}">{{ p }}</a>
+           href="/?page={{ p | urlencode }}&theme={{ theme }}&nav=1">{{ p }}</a>
       {% endfor %}
     </div>
     <div class="extreme-right-theme">
@@ -1016,17 +1018,23 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       }
     }
 
-    (function playIntroVideoWhenReady() {
-      if (sessionStorage.getItem("aaz_site_opened")) {
+    (function playIntroVideoOnSiteOpen() {
+      const urlParams = new URLSearchParams(window.location.search);
+      // Only skip intro video when switching tabs or theme buttons
+      if (urlParams.get("nav") === "1") {
         return;
       }
-      sessionStorage.setItem("aaz_site_opened", "1");
 
       const screen = document.getElementById("openingVideoScreen");
       const vid = document.getElementById("openingVideo");
+      const source = vid ? vid.querySelector("source") : null;
       if (!screen || !vid) {
         return;
       }
+
+      vid.muted = true;
+      vid.defaultMuted = true;
+      vid.playsInline = true;
 
       vid.addEventListener("playing", function () {
         screen.classList.remove("hidden");
@@ -1034,11 +1042,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
       vid.addEventListener("ended", hideOpeningScreen, { once: true });
       vid.addEventListener("error", hideOpeningScreen, { once: true });
+      if (source) {
+        source.addEventListener("error", hideOpeningScreen, { once: true });
+      }
 
-      const attemptPlay = function () {
-        const promise = vid.play();
-        if (promise !== undefined) {
-          promise.then(function () {
+      const tryPlay = function () {
+        const p = vid.play();
+        if (p !== undefined) {
+          p.then(function () {
             screen.classList.remove("hidden");
           }).catch(function () {
             hideOpeningScreen();
@@ -1047,16 +1058,11 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       };
 
       if (vid.readyState >= 2) {
-        attemptPlay();
+        tryPlay();
       } else {
-        vid.addEventListener("canplay", attemptPlay, { once: true });
+        vid.addEventListener("loadeddata", tryPlay, { once: true });
+        vid.load();
       }
-
-      setTimeout(function () {
-        if (vid.paused || vid.ended) {
-          hideOpeningScreen();
-        }
-      }, 2500);
     })();
 
     (function renderMagazineFirstPageThumbnails() {
@@ -1111,6 +1117,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       const current = url.searchParams.get("theme") || "Dark";
       const next = current === "Light" ? "Dark" : "Light";
       url.searchParams.set("theme", next);
+      url.searchParams.set("nav", "1");
       window.location.href = url.toString();
     }
 
@@ -1158,7 +1165,7 @@ def home():
     logo_uri = get_transparent_logo_uri()
 
     video_filename = "Light_theme.mp4" if theme == "Light" else "Dark_theme.mp4"
-    loading_video_url = f"/video/{urllib.parse.quote(video_filename)}"
+    loading_video_url = f"{GITHUB_RAW_BASE}/Videos/{video_filename}"
 
     gallery_items, gallery_duration = load_zip_gallery_items(seconds_per_image=4.0)
 
