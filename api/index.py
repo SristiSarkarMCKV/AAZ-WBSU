@@ -895,7 +895,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       color: var(--subheading-color);
     }
 
-    /* Committee & Special Advisors lined up one below the other: image LEFT, details RIGHT */
+    /* Committee & Special Advisors lined up one below the other: image LEFT, details MIDDLE-ALIGNED RIGHT */
     .committee-stack {
       max-width: 780px;
       margin: 0 auto 72px auto;
@@ -907,7 +907,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     .committee-row {
       display: flex;
       align-items: center;
-      justify-content: flex-start;
+      justify-content: center;
       gap: 24px;
       padding: 10px 14px;
       text-align: left;
@@ -918,7 +918,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 8px;
     }
 
     .committee-frame {
@@ -942,18 +941,20 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     .committee-text {
       flex: 1;
       text-align: left;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
     }
 
     .committee-role {
       font-family: "Cinzel", Georgia, serif;
       color: var(--subheading-color);
-      font-size: 0.82rem;
+      font-size: 0.9rem;
       font-weight: 700;
       letter-spacing: 0.05em;
       text-transform: uppercase;
       display: block;
-      text-align: center;
-      line-height: 1.3;
+      margin-bottom: 4px;
     }
 
     .committee-name {
@@ -962,6 +963,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       font-size: 1.45rem;
       font-weight: 700;
       margin: 0 0 4px 0;
+    }
+
+    .committee-designation {
+      color: var(--text-muted);
+      font-size: 0.96rem;
+      line-height: 1.5;
+      margin: 0;
     }
 
     /* President's Desk section */
@@ -1575,13 +1583,16 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         {% for member in committee %}
           <div class="committee-row">
             <div class="committee-media">
-              <span class="committee-role">{{ member.role }}</span>
               <div class="committee-frame">
                 <img src="{{ member.photo_uri }}" alt="{{ member.name }}" />
               </div>
             </div>
             <div class="committee-text">
+              <span class="committee-role">{{ member.role }}</span>
               <h3 class="committee-name">{{ member.name }}</h3>
+              {% if member.designation %}
+                <p class="committee-designation">{{ member.designation }}</p>
+              {% endif %}
             </div>
           </div>
         {% endfor %}
@@ -2008,8 +2019,14 @@ def home():
     enriched_committee = []
     for idx, member in enumerate(COMMITTEE_MEMBERS):
         fallback_uri = gallery_items[idx % len(gallery_items)][0] if gallery_items else logo_uri
-        photo_uri, _ = _match_folder_image(member["name"], bod_images, fallback_uri)
-        enriched_committee.append({**member, "photo_uri": photo_uri})
+        photo_uri, parsed_position = _match_folder_image(member["name"], bod_images, fallback_uri)
+        enriched_committee.append(
+            {
+                **member,
+                "photo_uri": photo_uri,
+                "designation": parsed_position,
+            }
+        )
 
     president_fallback = enriched_committee[0]["photo_uri"] if enriched_committee else logo_uri
     president_photo_uri, _ = _match_folder_image(
