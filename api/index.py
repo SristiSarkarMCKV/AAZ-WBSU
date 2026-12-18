@@ -210,8 +210,15 @@ MAGAZINE_ITEMS = [
     },
 ]
 
-# Optional explicit list; any PDFs uploaded into `Notices/` are also picked up automatically.
-NOTICE_ITEMS: list[dict[str, str]] = []
+# Seeded notice list; any additional PDFs uploaded into `Notices/` are also picked up automatically.
+NOTICE_ITEMS: list[dict[str, str]] = [
+    {
+        "filename": "AAZ_BOD_1st_meeting_2026.pdf",
+        "ascii_name": "AAZ_BOD_1st_meeting_2026.pdf",
+        "label": "AAZ BOD 1st Meeting 2026",
+        "raw_url": f"{GITHUB_RAW_BASE}/Notices/AAZ_BOD_1st_meeting_2026.pdf",
+    },
+]
 
 NOTABLE_ALUMNI = [
     {"name": "Subhojit Das", "position": "Senior Scientist, ISRO", "email": "subhojit.das@example.com"},
@@ -962,13 +969,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       color: var(--heading-color);
       font-size: 1.45rem;
       font-weight: 700;
-      margin: 0 0 4px 0;
-    }
-
-    .committee-designation {
-      color: var(--text-muted);
-      font-size: 0.96rem;
-      line-height: 1.5;
       margin: 0;
     }
 
@@ -1588,11 +1588,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
               </div>
             </div>
             <div class="committee-text">
-              <span class="committee-role">{{ member.role }}</span>
+              <span class="committee-role">{{ member.display_role }}</span>
               <h3 class="committee-name">{{ member.name }}</h3>
-              {% if member.designation %}
-                <p class="committee-designation">{{ member.designation }}</p>
-              {% endif %}
             </div>
           </div>
         {% endfor %}
@@ -1610,7 +1607,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             <div class="committee-text">
               <h3 class="committee-name">{{ advisor.name }}</h3>
               {% if advisor.designation %}
-                <p class="muted-copy" style="text-align:inherit; margin:0;">{{ advisor.designation }}</p>
+                <p class="muted-copy" style="text-align:inherit; margin:4px 0 0 0;">{{ advisor.designation }}</p>
               {% endif %}
             </div>
           </div>
@@ -2020,11 +2017,12 @@ def home():
     for idx, member in enumerate(COMMITTEE_MEMBERS):
         fallback_uri = gallery_items[idx % len(gallery_items)][0] if gallery_items else logo_uri
         photo_uri, parsed_position = _match_folder_image(member["name"], bod_images, fallback_uri)
+        display_role = parsed_position or member["role"]
         enriched_committee.append(
             {
                 **member,
                 "photo_uri": photo_uri,
-                "designation": parsed_position,
+                "display_role": display_role,
             }
         )
 
