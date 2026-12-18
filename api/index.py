@@ -30,6 +30,7 @@ ZIP_FILENAMES = [
 ]
 
 GITHUB_RAW_BASE = "https://raw.githubusercontent.com/SristiSarkarMCKV/AAZ-WBSU/main"
+GITHUB_API_CONTENTS_BASE = "https://api.github.com/repos/SristiSarkarMCKV/AAZ-WBSU/contents"
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 
 # --- 2. WEBSITE DATA ---
@@ -189,24 +190,25 @@ ALUMNI_PDFS = [
     {"year": "Batch of 2023", "filename": "alumni_2023.pdf"},
 ]
 
-MAGAZINE_ITEMS = [
+# Fallback list if both local `Magazines/` and GitHub Contents API are unavailable.
+MAGAZINE_ITEMS: list[dict[str, str]] = [
     {
         "filename": "Onuronon,23.pdf",
         "ascii_name": "Onuronon_23.pdf",
         "label": "Onuronon,23",
-        "raw_url": "https://raw.githubusercontent.com/SristiSarkarMCKV/AAZ-WBSU/main/Magazines/Onuronon%2C23.pdf",
+        "raw_url": f"{GITHUB_RAW_BASE}/Magazines/Onuronon%2C23.pdf",
     },
     {
         "filename": "anuranan,2026_compressed.pdf",
         "ascii_name": "anuranan_2026_compressed.pdf",
         "label": "anuranan,2026_compressed",
-        "raw_url": "https://raw.githubusercontent.com/SristiSarkarMCKV/AAZ-WBSU/main/Magazines/anuranan%2C2026_compressed.pdf",
+        "raw_url": f"{GITHUB_RAW_BASE}/Magazines/anuranan%2C2026_compressed.pdf",
     },
     {
         "filename": "অনুরণন,২০২৫_compressed.pdf",
         "ascii_name": "anuranan_2025_compressed.pdf",
         "label": "অনুরণন,২০২৫_compressed",
-        "raw_url": "https://raw.githubusercontent.com/SristiSarkarMCKV/AAZ-WBSU/main/Magazines/%E0%A6%85%E0%A6%A8%E0%A7%81%E0%A6%B0%E0%A6%A3%E0%A6%A8%2C%E0%A7%A8%E0%A7%A6%E0%A7%A8%E0%A7%AB_compressed.pdf",
+        "raw_url": f"{GITHUB_RAW_BASE}/Magazines/%E0%A6%85%E0%A6%A8%E0%A7%81%E0%A6%B0%E0%A6%A3%E0%A6%A8%2C%E0%A7%A8%E0%A7%A6%E0%A7%A8%E0%A7%AB_compressed.pdf",
     },
 ]
 
@@ -215,7 +217,7 @@ NOTICE_ITEMS: list[dict[str, str]] = [
     {
         "filename": "AAZ_BOD_1st_meeting_2026.pdf",
         "ascii_name": "AAZ_BOD_1st_meeting_2026.pdf",
-        "label": "AAZ BOD 1st Meeting 2026",
+        "label": "AAZ_BOD_1st_meeting_2026",
         "raw_url": f"{GITHUB_RAW_BASE}/Notices/AAZ_BOD_1st_meeting_2026.pdf",
     },
 ]
@@ -243,6 +245,7 @@ DEVELOPER_INFO = {
 _GALLERY_CACHE: list[tuple[str, str]] | None = None
 _LOGO_CACHE: str | None = None
 _FOLDER_IMAGES_CACHE: dict[str, list[tuple[str, str]]] = {}
+_MAGAZINES_CACHE: list[dict[str, str]] | None = None
 
 
 def _normalize_person_key(text: str) -> str:
@@ -277,7 +280,7 @@ def _list_folder_images(folder_name: str, local_dir: Path) -> list[tuple[str, st
                 results.append((p.name, f"data:{mime_type};base64,{b64}"))
 
     if not results:
-        api_url = f"https://api.github.com/repos/SristiSarkarMCKV/AAZ-WBSU/contents/Images/{urllib.parse.quote(folder_name)}"
+        api_url = f"{GITHUB_API_CONTENTS_BASE}/Images/{urllib.parse.quote(folder_name)}"
         try:
             req = urllib.request.Request(api_url, headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=12) as resp:
@@ -358,7 +361,7 @@ def _sanitize_ascii_filename(filename: str) -> str:
     ascii_chars = [ch if ch.isalnum() or ch in ("-", "_", ".") else "_" for ch in filename]
     cleaned = "".join(ascii_chars).strip("_")
     if not cleaned.lower().endswith(".pdf"):
-        cleaned = f"{cleaned or 'notice'}.pdf"
+        cleaned = f"{cleaned or 'document'}.pdf"
     return cleaned
 
 
@@ -396,6 +399,74 @@ def get_published_notices() -> list[dict[str, str]]:
         )
 
     return discovered
+
+
+def get_published_magazines() -> list[dict[str, str]]:
+    global _MAGAZINES_CACHE
+    if _MAGAZINES_CACHE is not None:
+        return _MAGAZINES_CACHE
+
+    discovered: list[dict[str, str]] = []
+    seen_filenames: set[str] = set()
+
+    if MAGAZINES_DIR.exists() and MAGAZINES_DIR.is_dir():
+        for pdf_path in sorted(MAGAZINES_DIR.glob("*.pdf"), key=lambda p: p.name.lower()):
+            fname = pdf_path.name
+            if fname in seen_filenames:
+                continue
+            seen_filenames.add(fname)
+            discovered.append(
+                {
+                    "filename": fname,
+                    "ascii_name": _sanitize_ascii_filename(fname),
+                    "label": pdf_path.stem,
+                    "raw_url": f"{GITHUB_RAW_BASE}/Magazines/{urllib.parse.quote(fname)}",
+                }
+            )
+
+    if not discovered:
+        api_url = f"{GITHUB_API_CONTENTS_BASE}/Magazines"
+        try:
+            req = urllib.request.Request(api_url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                entries = json.loads(resp.read().decode("utf-8"))
+                if isinstance(entries, list):
+                    for entry in sorted(entries, key=lambda e: str(e.get("name", "")).lower()):
+                        fname = entry.get("name", "")
+                        if entry.get("type") == "file" and fname.lower().endswith(".pdf"):
+                            if fname in seen_filenames:
+                                continue
+                            seen_filenames.add(fname)
+                            raw_url = entry.get("download_url") or (
+                                f"{GITHUB_RAW_BASE}/Magazines/{urllib.parse.quote(fname)}"
+                            )
+                            discovered.append(
+                                {
+                                    "filename": fname,
+                                    "ascii_name": _sanitize_ascii_filename(fname),
+                                    "label": Path(fname).stem,
+                                    "raw_url": raw_url,
+                                }
+                            )
+        except Exception:
+            pass
+
+    for item in MAGAZINE_ITEMS:
+        fname = item.get("filename", "").strip()
+        if not fname or fname in seen_filenames:
+            continue
+        seen_filenames.add(fname)
+        discovered.append(
+            {
+                "filename": fname,
+                "ascii_name": item.get("ascii_name") or _sanitize_ascii_filename(fname),
+                "label": Path(fname).stem,
+                "raw_url": item.get("raw_url") or f"{GITHUB_RAW_BASE}/Magazines/{urllib.parse.quote(fname)}",
+            }
+        )
+
+    _MAGAZINES_CACHE = discovered
+    return _MAGAZINES_CACHE
 
 
 def _fetch_bytes(local_path: Path, raw_url: str) -> bytes | None:
@@ -1674,21 +1745,25 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
     {% elif page == "Magazines & Gallery" %}
       <h2 class="section-header">Magazines</h2>
-      <div class="magazine-grid">
-        {% for mag in magazines %}
-          <a class="magazine-open-link"
-             href="{{ mag.open_url }}"
-             target="_blank"
-             rel="noopener noreferrer"
-             data-pdf-url="{{ mag.open_url }}">
-            <div class="magazine-first-page-box">
-              <canvas class="pdf-first-page-canvas"></canvas>
-              <span class="magazine-fallback-label">{{ mag.label }}</span>
-            </div>
-            <h3 class="pillar-heading" style="margin:4px 0 0 0;">{{ mag.label }}</h3>
-          </a>
-        {% endfor %}
-      </div>
+      {% if magazines %}
+        <div class="magazine-grid">
+          {% for mag in magazines %}
+            <a class="magazine-open-link"
+               href="{{ mag.open_url }}"
+               target="_blank"
+               rel="noopener noreferrer"
+               data-pdf-url="{{ mag.open_url }}">
+              <div class="magazine-first-page-box">
+                <canvas class="pdf-first-page-canvas"></canvas>
+                <span class="magazine-fallback-label">{{ mag.label }}</span>
+              </div>
+              <h3 class="pillar-heading" style="margin:4px 0 0 0;">{{ mag.label }}</h3>
+            </a>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="muted-copy">No magazine PDFs found in <code>Magazines/</code> yet.</p>
+      {% endif %}
 
       <h2 class="section-header">Field &amp; Nature Frames</h2>
       {% if natures_bliss_items %}
@@ -2048,13 +2123,14 @@ def home():
         for item in ALUMNI_PDFS
     ]
 
+    published_magazines = get_published_magazines()
     magazine_rows = [
         {
             "filename": item["filename"],
             "label": item["label"],
             "open_url": f"/view-magazine/{idx}",
         }
-        for idx, item in enumerate(MAGAZINE_ITEMS)
+        for idx, item in enumerate(published_magazines)
     ]
 
     return render_template_string(
@@ -2123,10 +2199,11 @@ def view_notice_inline(notice_idx: int):
 
 @app.route("/view-magazine/<int:mag_idx>")
 def view_magazine_inline(mag_idx: int):
-    if mag_idx < 0 or mag_idx >= len(MAGAZINE_ITEMS):
+    published_magazines = get_published_magazines()
+    if mag_idx < 0 or mag_idx >= len(published_magazines):
         return Response("Magazine not found", status=404)
 
-    item = MAGAZINE_ITEMS[mag_idx]
+    item = published_magazines[mag_idx]
     try:
         local_path = MAGAZINES_DIR / item["filename"]
         pdf_bytes = _fetch_bytes(local_path, item["raw_url"])
