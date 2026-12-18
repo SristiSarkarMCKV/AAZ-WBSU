@@ -7,7 +7,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
-from flask import Flask, Response, redirect, render_template_string, request, send_file
+from flask import Flask, Response, make_response, redirect, render_template_string, request, send_file
 
 app = Flask(__name__)
 
@@ -188,28 +188,6 @@ ALUMNI_PDFS = [
     {"year": "Batch of 2021", "filename": "alumni_2021.pdf"},
     {"year": "Batch of 2022", "filename": "alumni_2022.pdf"},
     {"year": "Batch of 2023", "filename": "alumni_2023.pdf"},
-]
-
-# Fallback list if both local `Magazines/` and GitHub Contents API are unavailable.
-MAGAZINE_ITEMS: list[dict[str, str]] = [
-    {
-        "filename": "Onuronon,23.pdf",
-        "ascii_name": "Onuronon_23.pdf",
-        "label": "Onuronon,23",
-        "raw_url": f"{GITHUB_RAW_BASE}/Magazines/Onuronon%2C23.pdf",
-    },
-    {
-        "filename": "anuranan,2026_compressed.pdf",
-        "ascii_name": "anuranan_2026_compressed.pdf",
-        "label": "anuranan,2026_compressed",
-        "raw_url": f"{GITHUB_RAW_BASE}/Magazines/anuranan%2C2026_compressed.pdf",
-    },
-    {
-        "filename": "অনুরণন,২০২৫_compressed.pdf",
-        "ascii_name": "anuranan_2025_compressed.pdf",
-        "label": "অনুরণন,২০২৫_compressed",
-        "raw_url": f"{GITHUB_RAW_BASE}/Magazines/%E0%A6%85%E0%A6%A8%E0%A7%81%E0%A6%B0%E0%A6%A3%E0%A6%A8%2C%E0%A7%A8%E0%A7%A6%E0%A7%A8%E0%A7%AB_compressed.pdf",
-    },
 ]
 
 # Seeded notice list; any additional PDFs uploaded into `Notices/` are also picked up automatically.
@@ -451,20 +429,6 @@ def get_published_magazines() -> list[dict[str, str]]:
         except Exception:
             pass
 
-    for item in MAGAZINE_ITEMS:
-        fname = item.get("filename", "").strip()
-        if not fname or fname in seen_filenames:
-            continue
-        seen_filenames.add(fname)
-        discovered.append(
-            {
-                "filename": fname,
-                "ascii_name": item.get("ascii_name") or _sanitize_ascii_filename(fname),
-                "label": Path(fname).stem,
-                "raw_url": item.get("raw_url") or f"{GITHUB_RAW_BASE}/Magazines/{urllib.parse.quote(fname)}",
-            }
-        )
-
     _MAGAZINES_CACHE = discovered
     return _MAGAZINES_CACHE
 
@@ -608,32 +572,21 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --scrollbar-thumb-hover: #b81d1d;
     }
 
-    * {
-      box-sizing: border-box;
-    }
+    * { box-sizing: border-box; }
 
     html {
       scrollbar-width: thin;
       scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
     }
 
-    html::-webkit-scrollbar {
-      width: 12px;
-    }
-
-    html::-webkit-scrollbar-track {
-      background: var(--scrollbar-track);
-    }
-
+    html::-webkit-scrollbar { width: 12px; }
+    html::-webkit-scrollbar-track { background: var(--scrollbar-track); }
     html::-webkit-scrollbar-thumb {
       background: var(--scrollbar-thumb);
       border-radius: 999px;
       border: 2px solid var(--scrollbar-track);
     }
-
-    html::-webkit-scrollbar-thumb:hover {
-      background: var(--scrollbar-thumb-hover);
-    }
+    html::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
 
     html, body {
       margin: 0;
@@ -646,7 +599,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       transition: background 0.25s ease, color 0.25s ease;
     }
 
-    /* Website opening video screen: full-bleed desktop framing */
     .opening-video-screen {
       position: fixed;
       inset: 0;
@@ -711,9 +663,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       backdrop-filter: blur(8px);
     }
 
-    .nav-spacer {
-      flex: 1;
-    }
+    .nav-spacer { flex: 1; }
 
     .page-tabs {
       display: flex;
@@ -734,10 +684,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       transition: color 0.2s ease;
     }
 
-    .page-tab-link:hover {
-      color: var(--heading-color);
-    }
-
+    .page-tab-link:hover { color: var(--heading-color); }
     .page-tab-link.active {
       color: var(--heading-color);
       text-decoration: underline;
@@ -851,9 +798,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       text-align: center;
     }
 
-    .section-header:first-child {
-      margin-top: 24px;
-    }
+    .section-header:first-child { margin-top: 24px; }
 
     .pillar-heading {
       font-family: "Cormorant Garamond", Georgia, serif;
@@ -882,7 +827,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       text-align: center;
     }
 
-    /* Uncropped auto-scrolling strip (photos scroll bar) */
     .auto-scroll-wrapper {
       width: 100%;
       overflow: hidden;
@@ -900,9 +844,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       animation-iteration-count: infinite;
     }
 
-    .auto-scroll-wrapper:hover .auto-scroll-track {
-      animation-play-state: paused;
-    }
+    .auto-scroll-wrapper:hover .auto-scroll-track { animation-play-state: paused; }
 
     .scroll-slide-card {
       flex: 0 0 auto;
@@ -924,7 +866,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       border-radius: 10px;
     }
 
-    /* Notices page list & empty box */
     .notices-page-list {
       max-width: 820px;
       margin: 0 auto 64px auto;
@@ -973,7 +914,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       color: var(--subheading-color);
     }
 
-    /* Committee & Special Advisors lined up one below the other: image LEFT, details MIDDLE-ALIGNED RIGHT */
     .committee-stack {
       max-width: 780px;
       margin: 0 auto 72px auto;
@@ -1043,7 +983,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       margin: 0;
     }
 
-    /* President's Desk section */
     .president-card {
       max-width: 920px;
       margin: 0 auto 72px auto;
@@ -1074,10 +1013,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       display: block;
     }
 
-    .president-body {
-      flex: 1;
-      text-align: left;
-    }
+    .president-body { flex: 1; text-align: left; }
 
     .president-designation {
       font-family: "Cormorant Garamond", Georgia, serif;
@@ -1095,9 +1031,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       line-height: 1.8;
     }
 
-    .president-message-text p:last-child {
-      margin-bottom: 0;
-    }
+    .president-message-text p:last-child { margin-bottom: 0; }
 
     .item-block {
       max-width: 820px;
@@ -1117,7 +1051,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       font-size: 1.05rem;
     }
 
-    /* Magazine first-page thumbnail opening direct PDF in a new tab */
     .magazine-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
@@ -1169,7 +1102,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       padding: 16px;
     }
 
-    /* Gallery items: click to expand fullscreen (non-downloadable) */
     .gallery-expand-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
@@ -1191,9 +1123,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       transition: transform 0.2s ease;
     }
 
-    .gallery-expand-btn:hover {
-      transform: scale(1.03);
-    }
+    .gallery-expand-btn:hover { transform: scale(1.03); }
 
     .gallery-expand-thumb {
       width: 100%;
@@ -1223,7 +1153,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       text-align: center;
     }
 
-    /* Fullscreen Lightbox Modal */
     .fullscreen-modal {
       display: none;
       position: fixed;
@@ -1237,9 +1166,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       padding: 24px 76px;
     }
 
-    .fullscreen-modal.open {
-      display: flex;
-    }
+    .fullscreen-modal.open { display: flex; }
 
     .fullscreen-modal img {
       max-width: 90vw;
@@ -1277,17 +1204,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       transition: background 0.18s ease;
     }
 
-    .modal-nav-btn:hover {
-      background: rgba(255, 255, 255, 0.28);
-    }
-
-    .modal-nav-btn.prev {
-      left: 18px;
-    }
-
-    .modal-nav-btn.next {
-      right: 18px;
-    }
+    .modal-nav-btn:hover { background: rgba(255, 255, 255, 0.28); }
+    .modal-nav-btn.prev { left: 18px; }
+    .modal-nav-btn.next { right: 18px; }
 
     .close-modal-btn {
       position: fixed;
@@ -1303,7 +1222,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       cursor: pointer;
     }
 
-    /* Deeper darker Contact Us section at bottom of Home page */
     .contact-us-band {
       width: 100%;
       background: var(--contact-bg);
@@ -1313,10 +1231,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       text-align: center;
     }
 
-    .contact-us-inner {
-      max-width: 1040px;
-      margin: 0 auto;
-    }
+    .contact-us-inner { max-width: 1040px; margin: 0 auto; }
 
     .contact-us-title {
       font-family: "Cinzel", Georgia, serif;
@@ -1372,14 +1287,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       background: rgba(255, 255, 255, 0.16);
     }
 
-    .social-icon {
-      width: 20px;
-      height: 20px;
-      flex: 0 0 20px;
-      display: block;
-    }
+    .social-icon { width: 20px; height: 20px; flex: 0 0 20px; display: block; }
 
-    /* Thin extreme-bottom copyright bar */
     .copyright-bar {
       width: 100%;
       background: var(--bottom-bar-bg);
@@ -1390,7 +1299,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       text-align: center;
     }
 
-    /* Developer credit block below copyright bar */
     .developer-bar {
       width: 100%;
       background: var(--dev-bar-bg);
@@ -1420,62 +1328,97 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       font-weight: 600;
     }
 
-    .developer-credit-link:hover {
-      text-decoration: underline;
-    }
+    .developer-credit-link:hover { text-decoration: underline; }
 
     @media (max-width: 650px) {
-      .nav-spacer {
-        display: none;
-      }
-      .top-nav-bar {
-        justify-content: space-between;
-      }
-      .committee-row,
-      .president-card {
+      .nav-spacer { display: none; }
+      .top-nav-bar { justify-content: space-between; }
+      .committee-row, .president-card {
         flex-direction: column;
         align-items: center;
         text-align: center;
       }
-      .committee-text,
-      .president-body {
-        text-align: center;
-      }
-      .fullscreen-modal {
-        padding: 20px 56px;
-      }
-      .modal-nav-btn {
-        width: 40px;
-        height: 48px;
-        font-size: 1.4rem;
-      }
+      .committee-text, .president-body { text-align: center; }
+      .fullscreen-modal { padding: 20px 56px; }
+      .modal-nav-btn { width: 40px; height: 48px; font-size: 1.4rem; }
     }
   </style>
 </head>
 <body class="{{ 'light-theme' if theme == 'Light' else '' }}">
-  <!-- Website opening video screen: plays only on first open in the browser session -->
   <div id="openingVideoScreen" class="opening-video-screen hidden" aria-hidden="true">
     <video id="openingVideo" autoplay muted playsinline preload="auto" src="{{ loading_video_url }}"></video>
   </div>
 
   <script>
     const THEME_STORAGE_KEY = "aaz_wbsu_selected_theme";
+    const THEME_EXPLICIT_KEY = "aaz_wbsu_theme_explicit";
+    const THEME_COOKIE_NAME = "aaz_wbsu_theme";
+    const THEME_EXPLICIT_COOKIE = "aaz_wbsu_theme_explicit";
     const INTRO_PLAYED_KEY = "aaz_wbsu_intro_played";
     const MOBILE_VIEWPORT_CONTENT = "width=device-width, initial-scale=1.0";
     const DESKTOP_VIDEO_VIEWPORT_CONTENT = "width=1280";
 
+    const SERVER_THEME = "{{ theme }}";
+    const SERVER_THEME_EXPLICIT = {{ 'true' if theme_explicit else 'false' }};
+
     const VIDEO_URLS = {
-      desktop: {
-        Dark: "{{ dark_video_url }}",
-        Light: "{{ light_video_url }}"
-      },
-      mobile: {
-        Dark: "{{ dark_mobile_video_url }}",
-        Light: "{{ light_mobile_video_url }}"
-      }
+      desktop: { Dark: "{{ dark_video_url }}", Light: "{{ light_video_url }}" },
+      mobile: { Dark: "{{ dark_mobile_video_url }}", Light: "{{ light_mobile_video_url }}" }
     };
 
     const SERVER_IS_MOBILE = {{ 'true' if is_mobile_ua else 'false' }};
+
+    function readCookie(name) {
+      const prefix = name + "=";
+      const parts = (document.cookie || "").split(";");
+      for (let i = 0; i < parts.length; i++) {
+        const part = parts[i].trim();
+        if (part.indexOf(prefix) === 0) {
+          return decodeURIComponent(part.substring(prefix.length));
+        }
+      }
+      return null;
+    }
+
+    function persistExplicitTheme(themeName) {
+      const cleanTheme = themeName === "Light" ? "Light" : "Dark";
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, cleanTheme);
+        localStorage.setItem(THEME_EXPLICIT_KEY, "1");
+      } catch (_) {}
+      try {
+        sessionStorage.setItem(THEME_STORAGE_KEY, cleanTheme);
+        sessionStorage.setItem(THEME_EXPLICIT_KEY, "1");
+      } catch (_) {}
+      try {
+        const maxAge = 60 * 60 * 24 * 365;
+        document.cookie = `${THEME_COOKIE_NAME}=${encodeURIComponent(cleanTheme)}; path=/; max-age=${maxAge}; SameSite=Lax`;
+        document.cookie = `${THEME_EXPLICIT_COOKIE}=1; path=/; max-age=${maxAge}; SameSite=Lax`;
+      } catch (_) {}
+    }
+
+    function getStoredExplicitTheme() {
+      try {
+        const expLocal = localStorage.getItem(THEME_EXPLICIT_KEY) === "1";
+        const valLocal = localStorage.getItem(THEME_STORAGE_KEY);
+        if (expLocal && (valLocal === "Light" || valLocal === "Dark")) {
+          return valLocal;
+        }
+      } catch (_) {}
+      try {
+        const expSession = sessionStorage.getItem(THEME_EXPLICIT_KEY) === "1";
+        const valSession = sessionStorage.getItem(THEME_STORAGE_KEY);
+        if (expSession && (valSession === "Light" || valSession === "Dark")) {
+          return valSession;
+        }
+      } catch (_) {}
+      const expCookie = readCookie(THEME_EXPLICIT_COOKIE) === "1";
+      const valCookie = readCookie(THEME_COOKIE_NAME);
+      if (expCookie && (valCookie === "Light" || valCookie === "Dark")) {
+        return valCookie;
+      }
+      return null;
+    }
 
     function isMobileDevice() {
       const ua = navigator.userAgent || "";
@@ -1504,59 +1447,49 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
     function hideOpeningScreen() {
       const screen = document.getElementById("openingVideoScreen");
-      if (screen) {
-        screen.classList.add("hidden");
-      }
+      if (screen) screen.classList.add("hidden");
       setViewportForVideo(false);
     }
 
     function hasIntroAlreadyPlayedInSession() {
-      try {
-        return sessionStorage.getItem(INTRO_PLAYED_KEY) === "1";
-      } catch (_) {
-        return false;
-      }
+      try { return sessionStorage.getItem(INTRO_PLAYED_KEY) === "1"; } catch (_) { return false; }
     }
 
     function markIntroPlayedInSession() {
-      try {
-        sessionStorage.setItem(INTRO_PLAYED_KEY, "1");
-      } catch (_) {}
+      try { sessionStorage.setItem(INTRO_PLAYED_KEY, "1"); } catch (_) {}
     }
 
-    function detectBrowserTheme() {
-      if (!window.matchMedia) {
-        return "Dark";
-      }
-      const lightQuery = window.matchMedia("(prefers-color-scheme: light)");
-      const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
-      if (lightQuery && lightQuery.matches) {
-        return "Light";
-      }
-      if (darkQuery && darkQuery.matches) {
-        return "Dark";
-      }
+    function detectBrowserThemeOnce() {
+      if (!window.matchMedia) return "Dark";
+      if (window.matchMedia("(prefers-color-scheme: light)").matches) return "Light";
       return "Dark";
     }
 
     function resolveActiveTheme() {
       const params = new URLSearchParams(window.location.search);
       const urlTheme = params.get("theme");
-      if (urlTheme === "Light" || urlTheme === "Dark") {
-        try {
-          sessionStorage.setItem(THEME_STORAGE_KEY, urlTheme);
-        } catch (_) {}
+      const isExplicitUrl = params.get("explicit") === "1";
+
+      if (isExplicitUrl && (urlTheme === "Light" || urlTheme === "Dark")) {
+        persistExplicitTheme(urlTheme);
         return urlTheme;
       }
 
-      try {
-        const storedTheme = sessionStorage.getItem(THEME_STORAGE_KEY);
-        if (storedTheme === "Light" || storedTheme === "Dark") {
-          return storedTheme;
-        }
-      } catch (_) {}
+      const storedExplicit = getStoredExplicitTheme();
+      if (storedExplicit) {
+        return storedExplicit;
+      }
 
-      return detectBrowserTheme();
+      if (SERVER_THEME_EXPLICIT && (SERVER_THEME === "Light" || SERVER_THEME === "Dark")) {
+        persistExplicitTheme(SERVER_THEME);
+        return SERVER_THEME;
+      }
+
+      if (urlTheme === "Light" || urlTheme === "Dark") {
+        return urlTheme;
+      }
+
+      return detectBrowserThemeOnce();
     }
 
     const ACTIVE_THEME = resolveActiveTheme();
@@ -1603,7 +1536,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     <div class="page-tabs">
       {% for p in pages %}
         <a class="page-tab-link {{ 'active' if p == page else '' }}"
-           href="/?page={{ p | urlencode }}&theme={{ theme }}&nav=1">{{ p }}</a>
+           href="/?page={{ p | urlencode }}&theme={{ theme }}&explicit={{ '1' if theme_explicit else '0' }}&nav=1">{{ p }}</a>
       {% endfor %}
     </div>
     <div class="extreme-right-theme">
@@ -1804,7 +1737,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     {% endif %}
   </div>
 
-  <!-- Fullscreen Lightbox for Gallery Images -->
   <div id="fullscreenModal" class="fullscreen-modal" onclick="closeFullscreenImage(event)">
     <button type="button" class="close-modal-btn" onclick="hideModal()" aria-label="Close fullscreen view">✕</button>
     <button type="button" class="modal-nav-btn prev" onclick="stepFullscreenImage(-1)" aria-label="Previous image">‹</button>
@@ -1832,19 +1764,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         </div>
       </div>
       <div class="social-links-row" aria-label="Social Media Links">
-        <a class="social-link-btn"
-           href="{{ contact.facebook_url }}"
-           target="_blank"
-           rel="noopener noreferrer">
+        <a class="social-link-btn" href="{{ contact.facebook_url }}" target="_blank" rel="noopener noreferrer">
           <svg class="social-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M22 12a10 10 0 1 0-11.56 9.88v-6.99H7.9V12h2.54V9.8c0-2.5 1.49-3.89 3.78-3.89 1.1 0 2.24.2 2.24.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56V12h2.78l-.44 2.89h-2.34v6.99A10 10 0 0 0 22 12Z"/>
           </svg>
           <span>Facebook</span>
         </a>
-        <a class="social-link-btn"
-           href="{{ contact.youtube_url }}"
-           target="_blank"
-           rel="noopener noreferrer">
+        <a class="social-link-btn" href="{{ contact.youtube_url }}" target="_blank" rel="noopener noreferrer">
           <svg class="social-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M23.5 6.2a3 3 0 0 0-2.1-2.12C19.54 3.56 12 3.56 12 3.56s-7.54 0-9.4.52A3 3 0 0 0 .5 6.2 31.4 31.4 0 0 0 0 12a31.4 31.4 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.12c1.86.52 9.4.52 9.4.52s7.54 0 9.4-.52a3 3 0 0 0 2.1-2.12A31.4 31.4 0 0 0 24 12a31.4 31.4 0 0 0-.5-5.8ZM9.6 15.57V8.43L15.82 12 9.6 15.57Z"/>
           </svg>
@@ -1883,6 +1809,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         try {
           const parsed = new URL(link.href, window.location.origin);
           parsed.searchParams.set("theme", activeTheme);
+          parsed.searchParams.set("explicit", "1");
           parsed.searchParams.set("nav", "1");
           link.setAttribute("href", parsed.pathname + parsed.search);
         } catch (_) {}
@@ -1909,55 +1836,40 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
       const p = vid.play();
       if (p !== undefined) {
-        p.catch(function () {
-          hideOpeningScreen();
-        });
+        p.catch(function () { hideOpeningScreen(); });
       }
     })();
 
     (function renderMagazineFirstPageThumbnails() {
-      if (typeof pdfjsLib === "undefined") {
-        return;
-      }
+      if (typeof pdfjsLib === "undefined") return;
       pdfjsLib.GlobalWorkerOptions.workerSrc =
         "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
-      const links = document.querySelectorAll(".magazine-open-link[data-pdf-url]");
-      links.forEach(function (link) {
+      document.querySelectorAll(".magazine-open-link[data-pdf-url]").forEach(function (link) {
         const pdfUrl = link.getAttribute("data-pdf-url");
         const canvas = link.querySelector(".pdf-first-page-canvas");
         const fallback = link.querySelector(".magazine-fallback-label");
-        if (!pdfUrl || !canvas) {
-          return;
-        }
+        if (!pdfUrl || !canvas) return;
 
         pdfjsLib.getDocument({ url: pdfUrl, disableAutoFetch: true, disableStream: true }).promise
-          .then(function (pdfDoc) {
-            return pdfDoc.getPage(1);
-          })
+          .then(function (pdfDoc) { return pdfDoc.getPage(1); })
           .then(function (page) {
             const box = canvas.parentElement;
             const targetWidth = box ? box.clientWidth || 300 : 300;
             const unscaledViewport = page.getViewport({ scale: 1 });
             const scale = targetWidth / unscaledViewport.width;
             const viewport = page.getViewport({ scale: scale });
-
             canvas.width = viewport.width;
             canvas.height = viewport.height;
-
             const ctx = canvas.getContext("2d");
             return page.render({ canvasContext: ctx, viewport: viewport }).promise;
           })
           .then(function () {
-            if (fallback) {
-              fallback.style.display = "none";
-            }
+            if (fallback) fallback.style.display = "none";
           })
           .catch(function () {
             canvas.style.display = "none";
-            if (fallback) {
-              fallback.style.display = "block";
-            }
+            if (fallback) fallback.style.display = "block";
           });
       });
     })();
@@ -1966,20 +1878,17 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       const url = new URL(window.location.href);
       const isLightNow = document.body.classList.contains("light-theme");
       const next = isLightNow ? "Dark" : "Light";
-      try {
-        sessionStorage.setItem(THEME_STORAGE_KEY, next);
-      } catch (_) {}
+      persistExplicitTheme(next);
       markIntroPlayedInSession();
       url.searchParams.set("theme", next);
+      url.searchParams.set("explicit", "1");
       url.searchParams.set("nav", "1");
       window.location.href = url.toString();
     }
 
     function renderFullscreenItem() {
       const items = GALLERY_GROUPS[ACTIVE_GALLERY_GROUP] || [];
-      if (!items.length) {
-        return;
-      }
+      if (!items.length) return;
       const safeIndex = ((ACTIVE_GALLERY_INDEX % items.length) + items.length) % items.length;
       ACTIVE_GALLERY_INDEX = safeIndex;
       const item = items[safeIndex];
@@ -1994,9 +1903,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
     function openFullscreenImage(groupName, index) {
       const items = GALLERY_GROUPS[groupName] || [];
-      if (!items.length) {
-        return;
-      }
+      if (!items.length) return;
       ACTIVE_GALLERY_GROUP = groupName;
       ACTIVE_GALLERY_INDEX = Number(index) || 0;
       renderFullscreenItem();
@@ -2005,9 +1912,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
     function stepFullscreenImage(delta) {
       const items = GALLERY_GROUPS[ACTIVE_GALLERY_GROUP] || [];
-      if (!items.length) {
-        return;
-      }
+      if (!items.length) return;
       ACTIVE_GALLERY_INDEX += delta;
       renderFullscreenItem();
     }
@@ -2021,23 +1926,15 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     function closeFullscreenImage(event) {
-      if (event.target && event.target.id === "fullscreenModal") {
-        hideModal();
-      }
+      if (event.target && event.target.id === "fullscreenModal") hideModal();
     }
 
     document.addEventListener("keydown", function (e) {
       const modal = document.getElementById("fullscreenModal");
-      if (!modal || !modal.classList.contains("open")) {
-        return;
-      }
-      if (e.key === "Escape") {
-        hideModal();
-      } else if (e.key === "ArrowLeft") {
-        stepFullscreenImage(-1);
-      } else if (e.key === "ArrowRight") {
-        stepFullscreenImage(1);
-      }
+      if (!modal || !modal.classList.contains("open")) return;
+      if (e.key === "Escape") hideModal();
+      else if (e.key === "ArrowLeft") stepFullscreenImage(-1);
+      else if (e.key === "ArrowRight") stepFullscreenImage(1);
     });
   </script>
 </body>
@@ -2052,9 +1949,23 @@ def home():
     if page not in PAGES:
         page = "Home"
 
-    theme = request.args.get("theme", "Dark")
-    if theme not in ("Light", "Dark"):
+    cookie_theme = request.cookies.get("aaz_wbsu_theme")
+    cookie_explicit = request.cookies.get("aaz_wbsu_theme_explicit") == "1"
+    query_theme = request.args.get("theme")
+    query_explicit = request.args.get("explicit") == "1"
+
+    if query_explicit and query_theme in ("Light", "Dark"):
+        theme = query_theme
+        theme_explicit = True
+    elif cookie_explicit and cookie_theme in ("Light", "Dark"):
+        theme = cookie_theme
+        theme_explicit = True
+    elif query_theme in ("Light", "Dark"):
+        theme = query_theme
+        theme_explicit = False
+    else:
         theme = "Dark"
+        theme_explicit = False
 
     skip_intro = request.args.get("nav") == "1"
     is_mobile_ua = _is_mobile_user_agent(request.headers.get("User-Agent", ""))
@@ -2079,11 +1990,7 @@ def home():
 
     published_notices = get_published_notices()
     notice_rows = [
-        {
-            "filename": item["filename"],
-            "label": item["label"],
-            "open_url": f"/view-notice/{idx}",
-        }
+        {"filename": item["filename"], "label": item["label"], "open_url": f"/view-notice/{idx}"}
         for idx, item in enumerate(published_notices)
     ]
 
@@ -2093,13 +2000,7 @@ def home():
         fallback_uri = gallery_items[idx % len(gallery_items)][0] if gallery_items else logo_uri
         photo_uri, parsed_position = _match_folder_image(member["name"], bod_images, fallback_uri)
         display_role = parsed_position or member["role"]
-        enriched_committee.append(
-            {
-                **member,
-                "photo_uri": photo_uri,
-                "display_role": display_role,
-            }
-        )
+        enriched_committee.append({**member, "photo_uri": photo_uri, "display_role": display_role})
 
     president_fallback = enriched_committee[0]["photo_uri"] if enriched_committee else logo_uri
     president_photo_uri, _ = _match_folder_image(
@@ -2115,29 +2016,22 @@ def home():
         enriched_advisors.append({**advisor, "photo_uri": photo_uri})
 
     pdf_rows = [
-        {
-            "year": item["year"],
-            "filename": item["filename"],
-            "exists": (PDF_DIR / item["filename"]).exists(),
-        }
+        {"year": item["year"], "filename": item["filename"], "exists": (PDF_DIR / item["filename"]).exists()}
         for item in ALUMNI_PDFS
     ]
 
     published_magazines = get_published_magazines()
     magazine_rows = [
-        {
-            "filename": item["filename"],
-            "label": item["label"],
-            "open_url": f"/view-magazine/{idx}",
-        }
+        {"filename": item["filename"], "label": item["label"], "open_url": f"/view-magazine/{idx}"}
         for idx, item in enumerate(published_magazines)
     ]
 
-    return render_template_string(
+    html = render_template_string(
         HTML_TEMPLATE,
         page=page,
         pages=PAGES,
         theme=theme,
+        theme_explicit=theme_explicit,
         skip_intro=skip_intro,
         is_mobile_ua=is_mobile_ua,
         logo_uri=logo_uri,
@@ -2169,6 +2063,13 @@ def home():
         contact=CONTACT_INFO,
         developer=DEVELOPER_INFO,
     )
+
+    resp = make_response(html)
+    if theme_explicit:
+        max_age = 60 * 60 * 24 * 365
+        resp.set_cookie("aaz_wbsu_theme", theme, max_age=max_age, path="/", samesite="Lax")
+        resp.set_cookie("aaz_wbsu_theme_explicit", "1", max_age=max_age, path="/", samesite="Lax")
+    return resp
 
 
 @app.route("/view-notice/<int:notice_idx>")
