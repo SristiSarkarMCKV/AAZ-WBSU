@@ -913,8 +913,15 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       text-align: left;
     }
 
-    .committee-frame {
+    .committee-media {
       flex: 0 0 116px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .committee-frame {
       width: 116px;
       height: 116px;
       border-radius: 12px;
@@ -940,12 +947,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     .committee-role {
       font-family: "Cinzel", Georgia, serif;
       color: var(--subheading-color);
-      font-size: 0.9rem;
+      font-size: 0.82rem;
       font-weight: 700;
       letter-spacing: 0.05em;
       text-transform: uppercase;
       display: block;
-      margin-bottom: 4px;
+      text-align: center;
+      line-height: 1.3;
     }
 
     .committee-name {
@@ -1531,10 +1539,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       <div class="logo-fixed-stage">
         <img src="{{ logo_uri }}" alt="AAZ Logo" class="top-logo-img" />
       </div>
-      <h1 class="hero-title-line">{{ org_title_line_1 }}</h1>
-      <h2 class="hero-title-line">{{ org_title_line_2 }}</h2>
-      <p class="hero-reg">{{ org_reg }}</p>
-      <p class="hero-loc">{{ org_loc }}</p>
+      {% if page == "Home" %}
+        <h1 class="hero-title-line">{{ org_title_line_1 }}</h1>
+        <h2 class="hero-title-line">{{ org_title_line_2 }}</h2>
+        <p class="hero-reg">{{ org_reg }}</p>
+        <p class="hero-loc">{{ org_loc }}</p>
+      {% endif %}
     </header>
 
     {% if page == "Home" %}
@@ -1543,7 +1553,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         <div class="auto-scroll-track" style="animation-duration: {{ gallery_duration }}s;">
           {% for uri, _ in gallery_items + gallery_items %}
             <div class="scroll-slide-card">
-              <img src="{{ uri }}" alt="Alumni memory" />
+              <img src="{{ uri }}" alt="" />
             </div>
           {% endfor %}
         </div>
@@ -1564,15 +1574,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       <div class="committee-stack">
         {% for member in committee %}
           <div class="committee-row">
-            <div class="committee-frame">
-              <img src="{{ member.photo_uri }}" alt="{{ member.name }}" />
+            <div class="committee-media">
+              <span class="committee-role">{{ member.role }}</span>
+              <div class="committee-frame">
+                <img src="{{ member.photo_uri }}" alt="{{ member.name }}" />
+              </div>
             </div>
             <div class="committee-text">
-              <span class="committee-role">{{ member.role }}</span>
               <h3 class="committee-name">{{ member.name }}</h3>
-              {% if member.designation %}
-                <p class="muted-copy" style="text-align:inherit; margin:0;">{{ member.designation }}</p>
-              {% endif %}
             </div>
           </div>
         {% endfor %}
@@ -1582,8 +1591,10 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       <div class="committee-stack">
         {% for advisor in special_advisors %}
           <div class="committee-row">
-            <div class="committee-frame">
-              <img src="{{ advisor.photo_uri }}" alt="{{ advisor.name }}" />
+            <div class="committee-media">
+              <div class="committee-frame">
+                <img src="{{ advisor.photo_uri }}" alt="{{ advisor.name }}" />
+              </div>
             </div>
             <div class="committee-text">
               <h3 class="committee-name">{{ advisor.name }}</h3>
@@ -1997,8 +2008,8 @@ def home():
     enriched_committee = []
     for idx, member in enumerate(COMMITTEE_MEMBERS):
         fallback_uri = gallery_items[idx % len(gallery_items)][0] if gallery_items else logo_uri
-        photo_uri, parsed_position = _match_folder_image(member["name"], bod_images, fallback_uri)
-        enriched_committee.append({**member, "photo_uri": photo_uri, "designation": parsed_position})
+        photo_uri, _ = _match_folder_image(member["name"], bod_images, fallback_uri)
+        enriched_committee.append({**member, "photo_uri": photo_uri})
 
     president_fallback = enriched_committee[0]["photo_uri"] if enriched_committee else logo_uri
     president_photo_uri, _ = _match_folder_image(
