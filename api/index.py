@@ -1,6 +1,8 @@
 import base64
 import io
+import json
 import mimetypes
+import re
 import urllib.parse
 import urllib.request
 import zipfile
@@ -12,6 +14,9 @@ app = Flask(__name__)
 # --- 1. REPO & FILE PATHS ---
 BASE_DIR = Path(__file__).resolve().parent.parent
 IMAGES_DIR = BASE_DIR / "Images"
+BOD_IMAGES_DIR = IMAGES_DIR / "BOD"
+ADVISORS_IMAGES_DIR = IMAGES_DIR / "Special Advisors"
+PHOTO_GALLERY_DIR = IMAGES_DIR / "Photo Gallery"
 MAGAZINES_DIR = BASE_DIR / "Magazines"
 NOTICES_DIR = BASE_DIR / "Notices"
 VIDEOS_DIR = BASE_DIR / "Videos"
@@ -21,13 +26,14 @@ ZIP_FILENAMES = [
     "WhatsApp Unknown 2026-11-18 at 13.03.39.zip",
     "WhatsApp Unknown 2026-11-18 at 13.03.45.zip",
     "WhatsApp Unknown 2026-11-18 at 13.03.49.zip",
+    "reunions_photos-20261218T080242Z-1-001.zip",
 ]
 
 GITHUB_RAW_BASE = "https://raw.githubusercontent.com/SristiSarkarMCKV/AAZ-WBSU/main"
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 
 # --- 2. WEBSITE DATA ---
-PAGES = ["Home", "Alumni Corner", "Magazines & Gallery"]
+PAGES = ["Home", "Notices", "Alumni Corner", "Magazines & Gallery"]
 
 ORG_TITLE_LINE_1 = "ALUMNI ASSOCIATION OF ZOOLOGY"
 ORG_TITLE_LINE_2 = "WEST BENGAL STATE UNIVERSITY"
@@ -108,31 +114,73 @@ MISSION_PILLARS = [
 ]
 
 COMMITTEE_MEMBERS = [
-    {
-        "role": "President",
-        "name": "Dr. Anirban Sen",
-        "details": "Department of Zoology, WBSU • Senior Academic Mentor",
-        "email": "president@alumniassoc.org",
-    },
-    {
-        "role": "Vice President",
-        "name": "Smt. Gargi Mukherjee",
-        "details": "Alumni Outreach & Research Coordination Lead",
-        "email": "vp@alumniassoc.org",
-    },
-    {
-        "role": "General Secretary",
-        "name": "Sri Sourav Chatterjee",
-        "details": "Executive Operations & Batch Coordination",
-        "email": "gs@alumniassoc.org",
-    },
-    {
-        "role": "Treasurer",
-        "name": "Sri Debashis Roy",
-        "details": "Financial Stewardship, Grants & Welfare Fund",
-        "email": "treasurer@alumniassoc.org",
-    },
+    {"role": "Hon'ble President", "name": "Dr. Shamee Bhattacharya"},
+    {"role": "General Secretary", "name": "Prof. Deba Prasad Mandal"},
+    {"role": "Treasurer", "name": "Mr. Debanjan Das"},
+    {"role": "Vice President Executive", "name": "Dr. Pritha Mukherjee"},
+    {"role": "Vice President Planning", "name": "Mr. Debojyoty Ghosh"},
+    {"role": "Asst. General Secretary I", "name": "Ms. Ankhi Sarkar"},
+    {"role": "Asst. General Secretary II", "name": "Ms. Basusri Dandapat"},
+    {"role": "Asst. Treasurer I", "name": "Mr. Pritam Gain"},
+    {"role": "Asst. Treasurer II", "name": "Mr. Sayan Bhowal"},
+    {"role": "General Member I", "name": "Mr. Diptajit Biswas"},
+    {"role": "General Member II", "name": "Mr. Nilanjan Das"},
 ]
+
+SPECIAL_ADVISORS = [
+    {"name": "Prof. Silanjan Bhattacharyaa", "designation": "Ex HoD, Ex Dean of Science, WBSU"},
+    {"name": "Prof. Narayan Ghorai", "designation": "Registrar WBSU"},
+    {"name": "Prof. Chiranjib Pal", "designation": ""},
+    {"name": "Prof. Samir Kumar Saha", "designation": ""},
+]
+
+PRESIDENT_MESSAGE = {
+    "heading": "From the President's Desk",
+    "lookup_name": "Dr. Shamee Bhattacharya",
+    "designations": [
+        "Head, Dept of Zoology",
+        "President of Alumni Association of Zoology, WBSU",
+    ],
+    "paragraphs": [
+        "Dear Alumni,",
+        "Warm Greeting to each one of you!",
+        (
+            "It gives me immense pride and happiness to witness the launch of our official Alumni "
+            "Association website- a digital space to stay connected, celebrate our achievements, "
+            "create and explore opportunities."
+        ),
+        (
+            "Looking back, it brings me a deep sense of nostalgia…… It seems as if it was just the "
+            "other day when our association took its baby steps…and with time it grew from strength "
+            "to strength. The journey of our association, so far, has been incredible, to say the "
+            "least, and for this the entire credit goes to each one of you! You all have enriched "
+            "this journey with your remarkable achievements and success stories. I believe that the "
+            "launch of this website is a significant milestone of our journey together."
+        ),
+        (
+            "The purpose of this website of our Alumni Association is to strengthen connections "
+            "between you and your alma mater, to facilitate networking and collaborations, to renew "
+            "old friendships, to celebrate the successes of our alumni and most importantly to offer "
+            "a space where you can support each other, not only during fair weather but also in times "
+            "of hardships."
+        ),
+        (
+            "As you navigate through the website, I am sure, you too will be filled with a feeling "
+            "of nostalgia and joy. You are encouraged to update your profiles, stay involved with "
+            "your community and give suggestions to improve the experience. This way we can create a "
+            "vibrant and thriving Alumni Association of Zoology (AAZ) of WBSU. I am hopeful that "
+            "together we can build a powerful network which will carry the legacy of AAZ far and "
+            "wide globally."
+        ),
+        (
+            "My Heartfelt Thanks to all of you for your continued trust and support and my Best "
+            "Wishes to this online initiative which will showcase the impactful journey of AAZ "
+            "creating a source of inspirations for the current and future ‘Zoophilians’ of WBSU!"
+        ),
+        "Stay Happy and Blessed,",
+        "Head, Dept of Zoology",
+    ],
+}
 
 ALUMNI_PDFS = [
     {"year": "Batch of 2020", "filename": "alumni_2020.pdf"},
@@ -175,10 +223,113 @@ CONTACT_INFO = {
     "address": ORG_LOC,
     "phone": "+91 98765 43210",
     "email": "contact@alumniassoc.org",
+    "facebook_url": "https://www.facebook.com/share/g/17tmCSaH5z/",
+    "youtube_url": "https://www.youtube.com/@aazwestbengalstateuniversity",
+}
+
+DEVELOPER_INFO = {
+    "tagline": "Crafted & Maintained by",
+    "name": "SRISTI SARKAR",
+    "email": "emailsristisarkar@gmail.com",
 }
 
 _GALLERY_CACHE: list[tuple[str, str]] | None = None
 _LOGO_CACHE: str | None = None
+_FOLDER_IMAGES_CACHE: dict[str, list[tuple[str, str]]] = {}
+
+
+def _normalize_person_key(text: str) -> str:
+    cleaned = re.sub(r"\b(dr|prof|mr|mrs|ms|smt|sri|shri)\b\.?", " ", text.lower())
+    cleaned = re.sub(r"[^a-z0-9]+", " ", cleaned).strip()
+    return cleaned
+
+
+def _parse_name_position_from_stem(stem: str) -> tuple[str, str]:
+    if "_" in stem:
+        name_part, pos_part = stem.split("_", 1)
+        name_clean = re.sub(r"\s+", " ", name_part.replace("-", " ")).strip()
+        pos_clean = re.sub(r"\s+", " ", pos_part.replace("_", " ")).strip()
+        return name_clean, pos_clean
+    return re.sub(r"\s+", " ", stem.replace("-", " ")).strip(), ""
+
+
+def _list_folder_images(folder_name: str, local_dir: Path) -> list[tuple[str, str]]:
+    cache_key = folder_name
+    if cache_key in _FOLDER_IMAGES_CACHE:
+        return _FOLDER_IMAGES_CACHE[cache_key]
+
+    results: list[tuple[str, str]] = []
+
+    if local_dir.exists() and local_dir.is_dir():
+        for p in sorted(local_dir.iterdir(), key=lambda item: item.name.lower()):
+            if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS:
+                mime_type, _ = mimetypes.guess_type(p.name)
+                if not mime_type:
+                    mime_type = "image/jpeg"
+                b64 = base64.b64encode(p.read_bytes()).decode("ascii")
+                results.append((p.name, f"data:{mime_type};base64,{b64}"))
+
+    if not results:
+        api_url = f"https://api.github.com/repos/SristiSarkarMCKV/AAZ-WBSU/contents/Images/{urllib.parse.quote(folder_name)}"
+        try:
+            req = urllib.request.Request(api_url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                entries = json.loads(resp.read().decode("utf-8"))
+                if isinstance(entries, list):
+                    for entry in entries:
+                        fname = entry.get("name", "")
+                        ext = Path(fname).suffix.lower()
+                        if entry.get("type") == "file" and ext in IMAGE_EXTENSIONS:
+                            raw_url = entry.get("download_url") or (
+                                f"{GITHUB_RAW_BASE}/Images/{urllib.parse.quote(folder_name)}/{urllib.parse.quote(fname)}"
+                            )
+                            results.append((fname, raw_url))
+        except Exception:
+            pass
+
+    _FOLDER_IMAGES_CACHE[cache_key] = results
+    return results
+
+
+def _match_folder_image(
+    person_name: str,
+    folder_images: list[tuple[str, str]],
+    fallback_uri: str,
+) -> tuple[str, str]:
+    target_key = _normalize_person_key(person_name)
+    target_tokens = set(target_key.split())
+
+    best_uri = fallback_uri
+    best_pos = ""
+    best_score = 0
+
+    for fname, uri in folder_images:
+        stem = Path(fname).stem
+        parsed_name, parsed_pos = _parse_name_position_from_stem(stem)
+        cand_key = _normalize_person_key(parsed_name)
+        cand_tokens = set(cand_key.split())
+
+        if not cand_key:
+            continue
+
+        score = 0
+        if cand_key == target_key:
+            score = 100
+        elif target_key and (target_key in cand_key or cand_key in target_key):
+            score = 80
+        else:
+            overlap = len(target_tokens & cand_tokens)
+            if overlap >= 2:
+                score = 50 + overlap * 10
+            elif overlap == 1 and len(target_tokens) == 1:
+                score = 40
+
+        if score > best_score:
+            best_score = score
+            best_uri = uri
+            best_pos = parsed_pos
+
+    return best_uri, best_pos
 
 
 def _is_mobile_user_agent(user_agent: str) -> bool:
@@ -299,6 +450,15 @@ def load_zip_gallery_items(seconds_per_image: float = 4.0) -> tuple[list[tuple[s
     return _GALLERY_CACHE, duration
 
 
+def get_natures_bliss_items() -> list[dict[str, str]]:
+    folder_images = _list_folder_images("Photo Gallery", PHOTO_GALLERY_DIR)
+    items: list[dict[str, str]] = []
+    for fname, uri in folder_images:
+        label = re.sub(r"\s+", " ", Path(fname).stem.replace("_", " ").replace("-", " ")).strip() or fname
+        items.append({"uri": uri, "filename": fname, "label": label})
+    return items
+
+
 HTML_TEMPLATE = """<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -329,6 +489,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --contact-heading: #9ad2ff;
       --bottom-bar-bg: #010409;
       --bottom-bar-text: #8ab4dc;
+      --dev-bar-bg: #000307;
+      --dev-bar-text: #729bc2;
       --dark-video-screen-bg: radial-gradient(circle at 50% 45%, #0D3682 0%, #0A2D6E 58%, #072357 100%);
       --light-video-screen-bg: radial-gradient(circle at 50% 45%, #BFE4FB 0%, #A6D5F6 58%, #9BCBF0 100%);
       --loader-bg: radial-gradient(circle at 50% 45%, #0D3682 0%, #0A2D6E 58%, #072357 100%);
@@ -357,6 +519,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --contact-heading: #062547;
       --bottom-bar-bg: #5889bf;
       --bottom-bar-text: #061d36;
+      --dev-bar-bg: #4573a8;
+      --dev-bar-text: #05182c;
       --dark-video-screen-bg: radial-gradient(circle at 50% 45%, #0D3682 0%, #0A2D6E 58%, #072357 100%);
       --light-video-screen-bg: radial-gradient(circle at 50% 45%, #BFE4FB 0%, #A6D5F6 58%, #9BCBF0 100%);
       --loader-bg: radial-gradient(circle at 50% 45%, #BFE4FB 0%, #A6D5F6 58%, #9BCBF0 100%);
@@ -682,22 +846,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       border-radius: 10px;
     }
 
-    /* Vertical scrolling Notices box below the image scroll bar */
-    @keyframes scrollNoticesVertical {
-      0% { transform: translateY(0%); }
-      100% { transform: translateY(-50%); }
-    }
-
-    .notices-vertical-box {
+    /* Notices page list & empty box */
+    .notices-page-list {
       max-width: 820px;
-      height: 170px;
       margin: 0 auto 64px auto;
-      overflow: hidden;
-      border-radius: 12px;
-      border: 1px solid var(--nav-border);
-      background: var(--accent-soft);
-      padding: 8px 18px;
-      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
     }
 
     .notices-empty-box {
@@ -713,32 +868,24 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       text-align: center;
     }
 
-    .notices-vertical-track {
-      display: flex;
-      flex-direction: column;
-      animation: scrollNoticesVertical var(--notice-scroll-duration, 14s) linear infinite;
-    }
-
-    .notices-vertical-box:hover .notices-vertical-track {
-      animation-play-state: paused;
-    }
-
-    .notice-scroll-row {
+    .notice-page-row {
       display: flex;
       align-items: center;
-      justify-content: center;
-      padding: 10px 12px;
-      border-bottom: 1px solid var(--nav-border);
+      justify-content: space-between;
+      padding: 14px 20px;
+      border-radius: 12px;
+      border: 1px solid var(--nav-border);
+      background: var(--accent-soft);
       text-decoration: none;
       color: var(--text-main);
       font-weight: 600;
-      font-size: 1rem;
+      font-size: 1.02rem;
       transition: color 0.2s ease, transform 0.15s ease;
     }
 
-    .notice-scroll-row:hover {
+    .notice-page-row:hover {
       color: var(--heading-color);
-      transform: translateX(3px);
+      transform: translateY(-2px);
     }
 
     .notice-pdf-badge {
@@ -748,7 +895,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       color: var(--subheading-color);
     }
 
-    /* Committee members lined up one below the other: image LEFT, details RIGHT */
+    /* Committee & Special Advisors lined up one below the other: image LEFT, details RIGHT */
     .committee-stack {
       max-width: 780px;
       margin: 0 auto 72px auto;
@@ -807,6 +954,62 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       font-size: 1.45rem;
       font-weight: 700;
       margin: 0 0 4px 0;
+    }
+
+    /* President's Desk section */
+    .president-card {
+      max-width: 920px;
+      margin: 0 auto 72px auto;
+      padding: 28px 26px;
+      border-radius: 16px;
+      border: 1px solid var(--nav-border);
+      background: var(--accent-soft);
+      display: flex;
+      align-items: flex-start;
+      gap: 28px;
+      text-align: left;
+    }
+
+    .president-portrait {
+      flex: 0 0 144px;
+      width: 144px;
+      height: 144px;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 2px solid var(--subheading-color);
+      background: var(--accent-soft);
+    }
+
+    .president-portrait img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .president-body {
+      flex: 1;
+      text-align: left;
+    }
+
+    .president-designation {
+      font-family: "Cormorant Garamond", Georgia, serif;
+      color: var(--subheading-color);
+      font-size: 1.18rem;
+      font-weight: 700;
+      font-style: italic;
+      margin: 0 0 4px 0;
+    }
+
+    .president-message-text p {
+      margin: 0 0 14px 0;
+      color: var(--text-main);
+      font-size: 0.98rem;
+      line-height: 1.8;
+    }
+
+    .president-message-text p:last-child {
+      margin-bottom: 0;
     }
 
     .item-block {
@@ -893,8 +1096,10 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       padding: 6px;
       cursor: pointer;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
+      gap: 10px;
       border-radius: 10px;
       transition: transform 0.2s ease;
     }
@@ -923,6 +1128,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       -webkit-user-drag: none;
     }
 
+    .gallery-caption {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text-main);
+      word-break: break-word;
+      text-align: center;
+    }
+
     /* Fullscreen Lightbox Modal */
     .fullscreen-modal {
       display: none;
@@ -932,7 +1145,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       background: rgba(0, 0, 0, 0.92);
       align-items: center;
       justify-content: center;
-      padding: 24px;
+      flex-direction: column;
+      gap: 14px;
+      padding: 24px 76px;
     }
 
     .fullscreen-modal.open {
@@ -940,12 +1155,51 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     .fullscreen-modal img {
-      max-width: 96vw;
-      max-height: 92vh;
+      max-width: 90vw;
+      max-height: 82vh;
       object-fit: contain;
       border-radius: 8px;
       user-select: none;
       -webkit-user-drag: none;
+    }
+
+    .fullscreen-caption {
+      color: #eef6ff;
+      font-size: 0.98rem;
+      font-weight: 600;
+      text-align: center;
+      max-width: 85vw;
+    }
+
+    .modal-nav-btn {
+      position: fixed;
+      top: 50%;
+      transform: translateY(-50%);
+      background: rgba(255, 255, 255, 0.16);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 10px;
+      width: 48px;
+      height: 58px;
+      font-size: 1.7rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.18s ease;
+    }
+
+    .modal-nav-btn:hover {
+      background: rgba(255, 255, 255, 0.28);
+    }
+
+    .modal-nav-btn.prev {
+      left: 18px;
+    }
+
+    .modal-nav-btn.next {
+      right: 18px;
     }
 
     .close-modal-btn {
@@ -1002,6 +1256,42 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       margin-bottom: 6px;
     }
 
+    .social-links-row {
+      margin-top: 32px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+    }
+
+    .social-link-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 18px;
+      border-radius: 10px;
+      border: 1px solid var(--contact-border);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--contact-heading);
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 0.96rem;
+      transition: transform 0.15s ease, background 0.2s ease;
+    }
+
+    .social-link-btn:hover {
+      transform: translateY(-2px);
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    .social-icon {
+      width: 20px;
+      height: 20px;
+      flex: 0 0 20px;
+      display: block;
+    }
+
     /* Thin extreme-bottom copyright bar */
     .copyright-bar {
       width: 100%;
@@ -1013,6 +1303,40 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       text-align: center;
     }
 
+    /* Developer credit block below copyright bar */
+    .developer-bar {
+      width: 100%;
+      background: var(--dev-bar-bg);
+      color: var(--dev-bar-text);
+      padding: 10px 16px;
+      font-size: 0.78rem;
+      letter-spacing: 0.03em;
+      text-align: center;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .developer-icon {
+      width: 15px;
+      height: 15px;
+      flex: 0 0 15px;
+      display: inline-block;
+      vertical-align: middle;
+    }
+
+    .developer-credit-link {
+      color: var(--bottom-bar-text);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .developer-credit-link:hover {
+      text-decoration: underline;
+    }
+
     @media (max-width: 650px) {
       .nav-spacer {
         display: none;
@@ -1020,12 +1344,23 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       .top-nav-bar {
         justify-content: space-between;
       }
-      .committee-row {
+      .committee-row,
+      .president-card {
         flex-direction: column;
+        align-items: center;
         text-align: center;
       }
-      .committee-text {
+      .committee-text,
+      .president-body {
         text-align: center;
+      }
+      .fullscreen-modal {
+        padding: 20px 56px;
+      }
+      .modal-nav-btn {
+        width: 40px;
+        height: 48px;
+        font-size: 1.4rem;
       }
     }
   </style>
@@ -1215,25 +1550,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       </div>
       {% endif %}
 
-      <h2 class="section-header" style="margin-top:24px;">Notices</h2>
-      {% if notices %}
-        <div class="notices-vertical-box" style="--notice-scroll-duration: {{ notice_scroll_duration }}s;">
-          <div class="notices-vertical-track">
-            {% for notice in notices + notices %}
-              <a class="notice-scroll-row"
-                 href="{{ notice.open_url }}"
-                 target="_blank"
-                 rel="noopener noreferrer">
-                <span>{{ notice.label }}</span>
-                <span class="notice-pdf-badge">[PDF]</span>
-              </a>
-            {% endfor %}
-          </div>
-        </div>
-      {% else %}
-        <div class="notices-empty-box">No published notice PDFs found in <code>Notices/</code> yet.</div>
-      {% endif %}
-
       <h2 class="section-header">Vision of AAZ</h2>
       <p class="body-copy">{{ vision_text }}</p>
 
@@ -1249,17 +1565,70 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         {% for member in committee %}
           <div class="committee-row">
             <div class="committee-frame">
-              <img src="{{ member.photo_uri }}" alt="{{ member.role }}" />
+              <img src="{{ member.photo_uri }}" alt="{{ member.name }}" />
             </div>
             <div class="committee-text">
               <span class="committee-role">{{ member.role }}</span>
               <h3 class="committee-name">{{ member.name }}</h3>
-              <p class="muted-copy" style="text-align:inherit; margin:0 0 3px 0;">{{ member.details }}</p>
-              <p class="muted-copy" style="text-align:inherit; margin:0;">{{ member.email }}</p>
+              {% if member.designation %}
+                <p class="muted-copy" style="text-align:inherit; margin:0;">{{ member.designation }}</p>
+              {% endif %}
             </div>
           </div>
         {% endfor %}
       </div>
+
+      <h2 class="section-header">Special Advisors</h2>
+      <div class="committee-stack">
+        {% for advisor in special_advisors %}
+          <div class="committee-row">
+            <div class="committee-frame">
+              <img src="{{ advisor.photo_uri }}" alt="{{ advisor.name }}" />
+            </div>
+            <div class="committee-text">
+              <h3 class="committee-name">{{ advisor.name }}</h3>
+              {% if advisor.designation %}
+                <p class="muted-copy" style="text-align:inherit; margin:0;">{{ advisor.designation }}</p>
+              {% endif %}
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+
+      <h2 class="section-header">{{ president_message.heading }}</h2>
+      <div class="president-card">
+        <div class="president-portrait">
+          <img src="{{ president_message.photo_uri }}" alt="{{ president_message.lookup_name }}" />
+        </div>
+        <div class="president-body">
+          {% for line in president_message.designations %}
+            <p class="president-designation">{{ line }}</p>
+          {% endfor %}
+          <div class="president-message-text" style="margin-top: 14px;">
+            {% for para in president_message.paragraphs %}
+              <p>{{ para }}</p>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+    {% elif page == "Notices" %}
+      <h2 class="section-header">Notices</h2>
+      {% if notices %}
+        <div class="notices-page-list">
+          {% for notice in notices %}
+            <a class="notice-page-row"
+               href="{{ notice.open_url }}"
+               target="_blank"
+               rel="noopener noreferrer">
+              <span>{{ notice.label }}</span>
+              <span class="notice-pdf-badge">[PDF]</span>
+            </a>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="notices-empty-box">No published notice PDFs found in <code>Notices/</code> yet.</div>
+      {% endif %}
 
     {% elif page == "Alumni Corner" %}
       <h2 class="section-header">Notable Alumni</h2>
@@ -1302,31 +1671,52 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         {% endfor %}
       </div>
 
-      <h2 class="section-header">Gallery</h2>
-      {% if gallery_items %}
-        <div class="gallery-expand-grid">
-          {% for uri, _ in gallery_items %}
+      <h2 class="section-header">Field &amp; Nature Frames</h2>
+      {% if natures_bliss_items %}
+        <div class="gallery-expand-grid" data-gallery-group="natures_bliss">
+          {% for item in natures_bliss_items %}
             <button type="button"
                     class="gallery-expand-btn"
-                    onclick="openFullscreenImage(this.dataset.src)"
-                    data-src="{{ uri }}"
+                    onclick="openFullscreenImage('natures_bliss', {{ loop.index0 }})"
                     title="Click to expand fullscreen">
               <div class="gallery-expand-thumb">
-                <img src="{{ uri }}" alt="Gallery image" oncontextmenu="return false;" />
+                <img src="{{ item.uri }}" alt="{{ item.label }}" oncontextmenu="return false;" />
+              </div>
+              <span class="gallery-caption">{{ item.label }}</span>
+            </button>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="muted-copy">No images found in <code>Images/Photo Gallery/</code> yet.</p>
+      {% endif %}
+
+      <h2 class="section-header">Events</h2>
+      {% if gallery_items %}
+        <div class="gallery-expand-grid" data-gallery-group="events">
+          {% for uri, fname in gallery_items %}
+            <button type="button"
+                    class="gallery-expand-btn"
+                    onclick="openFullscreenImage('events', {{ loop.index0 }})"
+                    title="Click to expand fullscreen">
+              <div class="gallery-expand-thumb">
+                <img src="{{ uri }}" alt="{{ fname }}" oncontextmenu="return false;" />
               </div>
             </button>
           {% endfor %}
         </div>
       {% else %}
-        <p class="muted-copy">No images found in ZIP archives yet.</p>
+        <p class="muted-copy">No event images found in ZIP archives yet.</p>
       {% endif %}
     {% endif %}
   </div>
 
   <!-- Fullscreen Lightbox for Gallery Images -->
   <div id="fullscreenModal" class="fullscreen-modal" onclick="closeFullscreenImage(event)">
-    <button type="button" class="close-modal-btn" onclick="hideModal()">✕</button>
+    <button type="button" class="close-modal-btn" onclick="hideModal()" aria-label="Close fullscreen view">✕</button>
+    <button type="button" class="modal-nav-btn prev" onclick="stepFullscreenImage(-1)" aria-label="Previous image">‹</button>
     <img id="fullscreenModalImg" src="" alt="Expanded view" oncontextmenu="return false;" />
+    <div id="fullscreenModalCaption" class="fullscreen-caption"></div>
+    <button type="button" class="modal-nav-btn next" onclick="stepFullscreenImage(1)" aria-label="Next image">›</button>
   </div>
 
   {% if page == "Home" %}
@@ -1347,6 +1737,26 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           <p class="muted-copy">Email: {{ contact.email }}<br/>Phone: {{ contact.phone }}</p>
         </div>
       </div>
+      <div class="social-links-row" aria-label="Social Media Links">
+        <a class="social-link-btn"
+           href="{{ contact.facebook_url }}"
+           target="_blank"
+           rel="noopener noreferrer">
+          <svg class="social-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M22 12a10 10 0 1 0-11.56 9.88v-6.99H7.9V12h2.54V9.8c0-2.5 1.49-3.89 3.78-3.89 1.1 0 2.24.2 2.24.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56V12h2.78l-.44 2.89h-2.34v6.99A10 10 0 0 0 22 12Z"/>
+          </svg>
+          <span>Facebook</span>
+        </a>
+        <a class="social-link-btn"
+           href="{{ contact.youtube_url }}"
+           target="_blank"
+           rel="noopener noreferrer">
+          <svg class="social-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M23.5 6.2a3 3 0 0 0-2.1-2.12C19.54 3.56 12 3.56 12 3.56s-7.54 0-9.4.52A3 3 0 0 0 .5 6.2 31.4 31.4 0 0 0 0 12a31.4 31.4 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.12c1.86.52 9.4.52 9.4.52s7.54 0 9.4-.52a3 3 0 0 0 2.1-2.12A31.4 31.4 0 0 0 24 12a31.4 31.4 0 0 0-.5-5.8ZM9.6 15.57V8.43L15.82 12 9.6 15.57Z"/>
+          </svg>
+          <span>YouTube</span>
+        </a>
+      </div>
     </div>
   </section>
   {% endif %}
@@ -1355,7 +1765,25 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     &copy; AAZWBSU, Barasat, West Bengal
   </footer>
 
+  <div class="developer-bar" aria-label="Developer Details">
+    <svg class="developer-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <polyline points="16 18 22 12 16 6"></polyline>
+      <polyline points="8 6 2 12 8 18"></polyline>
+    </svg>
+    <span>{{ developer.tagline }}</span>
+    <strong>{{ developer.name }}</strong>
+    <span>•</span>
+    <a class="developer-credit-link" href="mailto:{{ developer.email }}">{{ developer.email }}</a>
+  </div>
+
   <script>
+    const GALLERY_GROUPS = {
+      events: {{ events_js_items | tojson }},
+      natures_bliss: {{ natures_bliss_js_items | tojson }}
+    };
+    let ACTIVE_GALLERY_GROUP = null;
+    let ACTIVE_GALLERY_INDEX = 0;
+
     function syncNavigationThemeLinks(activeTheme) {
       document.querySelectorAll(".page-tab-link[href]").forEach(function (link) {
         try {
@@ -1453,17 +1881,49 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       window.location.href = url.toString();
     }
 
-    function openFullscreenImage(src) {
-      const modal = document.getElementById("fullscreenModal");
+    function renderFullscreenItem() {
+      const items = GALLERY_GROUPS[ACTIVE_GALLERY_GROUP] || [];
+      if (!items.length) {
+        return;
+      }
+      const safeIndex = ((ACTIVE_GALLERY_INDEX % items.length) + items.length) % items.length;
+      ACTIVE_GALLERY_INDEX = safeIndex;
+      const item = items[safeIndex];
       const img = document.getElementById("fullscreenModalImg");
-      img.src = src;
-      modal.classList.add("open");
+      const cap = document.getElementById("fullscreenModalCaption");
+      img.src = item.uri;
+      img.alt = item.label || "Expanded view";
+      if (cap) {
+        cap.textContent = item.label ? `${item.label} (${safeIndex + 1} / ${items.length})` : `${safeIndex + 1} / ${items.length}`;
+      }
+    }
+
+    function openFullscreenImage(groupName, index) {
+      const items = GALLERY_GROUPS[groupName] || [];
+      if (!items.length) {
+        return;
+      }
+      ACTIVE_GALLERY_GROUP = groupName;
+      ACTIVE_GALLERY_INDEX = Number(index) || 0;
+      renderFullscreenItem();
+      document.getElementById("fullscreenModal").classList.add("open");
+    }
+
+    function stepFullscreenImage(delta) {
+      const items = GALLERY_GROUPS[ACTIVE_GALLERY_GROUP] || [];
+      if (!items.length) {
+        return;
+      }
+      ACTIVE_GALLERY_INDEX += delta;
+      renderFullscreenItem();
     }
 
     function hideModal() {
       const modal = document.getElementById("fullscreenModal");
       modal.classList.remove("open");
       document.getElementById("fullscreenModalImg").src = "";
+      document.getElementById("fullscreenModalCaption").textContent = "";
+      ACTIVE_GALLERY_GROUP = null;
     }
 
     function closeFullscreenImage(event) {
@@ -1473,8 +1933,16 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     document.addEventListener("keydown", function (e) {
+      const modal = document.getElementById("fullscreenModal");
+      if (!modal || !modal.classList.contains("open")) {
+        return;
+      }
       if (e.key === "Escape") {
         hideModal();
+      } else if (e.key === "ArrowLeft") {
+        stepFullscreenImage(-1);
+      } else if (e.key === "ArrowRight") {
+        stepFullscreenImage(1);
       }
     });
   </script>
@@ -1510,6 +1978,10 @@ def home():
         loading_video_url = light_video_url if theme == "Light" else dark_video_url
 
     gallery_items, gallery_duration = load_zip_gallery_items(seconds_per_image=4.0)
+    natures_bliss_items = get_natures_bliss_items()
+
+    events_js_items = [{"uri": uri, "label": Path(fname).stem} for uri, fname in gallery_items]
+    natures_bliss_js_items = [{"uri": item["uri"], "label": item["label"]} for item in natures_bliss_items]
 
     published_notices = get_published_notices()
     notice_rows = [
@@ -1520,12 +1992,26 @@ def home():
         }
         for idx, item in enumerate(published_notices)
     ]
-    notice_scroll_duration = max(len(notice_rows) * 3.5, 10.0)
 
+    bod_images = _list_folder_images("BOD", BOD_IMAGES_DIR)
     enriched_committee = []
     for idx, member in enumerate(COMMITTEE_MEMBERS):
-        photo_uri = gallery_items[idx % len(gallery_items)][0] if gallery_items else logo_uri
-        enriched_committee.append({**member, "photo_uri": photo_uri})
+        fallback_uri = gallery_items[idx % len(gallery_items)][0] if gallery_items else logo_uri
+        photo_uri, parsed_position = _match_folder_image(member["name"], bod_images, fallback_uri)
+        enriched_committee.append({**member, "photo_uri": photo_uri, "designation": parsed_position})
+
+    president_fallback = enriched_committee[0]["photo_uri"] if enriched_committee else logo_uri
+    president_photo_uri, _ = _match_folder_image(
+        PRESIDENT_MESSAGE["lookup_name"], bod_images, president_fallback
+    )
+    enriched_president_message = {**PRESIDENT_MESSAGE, "photo_uri": president_photo_uri}
+
+    advisor_images = _list_folder_images("Special Advisors", ADVISORS_IMAGES_DIR)
+    enriched_advisors = []
+    for idx, advisor in enumerate(SPECIAL_ADVISORS):
+        fallback_uri = gallery_items[idx % len(gallery_items)][0] if gallery_items else logo_uri
+        photo_uri, _ = _match_folder_image(advisor["name"], advisor_images, fallback_uri)
+        enriched_advisors.append({**advisor, "photo_uri": photo_uri})
 
     pdf_rows = [
         {
@@ -1567,14 +2053,19 @@ def home():
         mission_intro=MISSION_INTRO,
         mission_pillars=MISSION_PILLARS,
         notices=notice_rows,
-        notice_scroll_duration=notice_scroll_duration,
         gallery_items=gallery_items,
         gallery_duration=gallery_duration,
+        natures_bliss_items=natures_bliss_items,
+        events_js_items=events_js_items,
+        natures_bliss_js_items=natures_bliss_js_items,
         committee=enriched_committee,
+        special_advisors=enriched_advisors,
+        president_message=enriched_president_message,
         notable_alumni=NOTABLE_ALUMNI,
         alumni_pdfs=pdf_rows,
         magazines=magazine_rows,
         contact=CONTACT_INFO,
+        developer=DEVELOPER_INFO,
     )
 
 
