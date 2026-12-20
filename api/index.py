@@ -186,7 +186,7 @@ PRESIDENT_MESSAGE = {
             "Wishes to this online initiative which will showcase the impactful journey of AAZ "
             "creating a source of inspirations for the current and future ‘Zoophilians’ of WBSU!"
         ),
-        "Stay Happy and Blessed,",
+        "Stay Happy and Blessed.",
     ],
 }
 
