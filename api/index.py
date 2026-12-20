@@ -135,6 +135,8 @@ SPECIAL_ADVISORS = [
     {"name": "Prof. Samir Kumar Saha", "designation": ""},
 ]
 
+PRESIDENT_PORTRAIT_FILENAME = "DR. SHAMEE BHATTACHARYA_President's Desk.jpeg"
+
 PRESIDENT_MESSAGE = {
     "heading": "From the President's Desk",
     "lookup_name": "Dr. Shamee Bhattacharya",
@@ -220,8 +222,13 @@ DEVELOPER_INFO = {
 
 _GALLERY_CACHE: list[tuple[str, str]] | None = None
 _LOGO_CACHE: str | None = None
+_PRESIDENT_PORTRAIT_CACHE: str | None = None
 _FOLDER_IMAGES_CACHE: dict[str, list[tuple[str, str]]] = {}
 _MAGAZINES_CACHE: list[dict[str, str]] | None = None
+
+
+def _normalize_role_spelling(role: str) -> str:
+    return re.sub(r"\bhonarable\b", "Honorable", role, flags=re.IGNORECASE)
 
 
 def _normalize_person_key(text: str) -> str:
@@ -230,13 +237,36 @@ def _normalize_person_key(text: str) -> str:
     return cleaned
 
 
-def _parse_name_position_from_stem(stem: str) -> tuple[str, str]:
-    if "_" in stem:
-        name_part, pos_part = stem.split("_", 1)
-        name_clean = re.sub(r"\s+", " ", name_part.replace("-", " ")).strip()
-        pos_clean = re.sub(r"\s+", " ", pos_part.replace("_", " ")).strip()
-        return name_clean, pos_clean
-    return re.sub(r"\s+", " ", stem.replace("-", " ")).strip(), ""
+def _parse_bod_filename_metadata(stem: str) -> dict[str, str]:
+    """
+    Parse BOD filenames formatted as:
+      "Name_Post_EmailID_Current occupation"
+    Gracefully handles partial stems such as "Name_Post" or "Name_Post_EmailID".
+    """
+    parts = [p.strip() for p in stem.split("_")]
+    name_clean = re.sub(r"\s+", " ", (parts[0] if len(parts) >= 1 else stem).replace("-", " ")).strip()
+    post_clean = _normalize_role_spelling(
+        re.sub(r"\s+", " ", (parts[1] if len(parts) >= 2 else "").replace("-", " ")).strip()
+    )
+
+    email_clean = ""
+    occupation_clean = ""
+
+    if len(parts) >= 3:
+        cand_email = parts[2].strip()
+        if "@" in cand_email:
+            email_clean = cand_email
+            if len(parts) >= 4:
+                occupation_clean = re.sub(r"\s+", " ", "_".join(parts[3:]).replace("-", " ")).strip()
+        else:
+            occupation_clean = re.sub(r"\s+", " ", "_".join(parts[2:]).replace("-", " ")).strip()
+
+    return {
+        "name": name_clean,
+        "post": post_clean,
+        "email": email_clean,
+        "occupation": occupation_clean,
+    }
 
 
 def _list_folder_images(folder_name: str, local_dir: Path) -> list[tuple[str, str]]:
@@ -277,22 +307,22 @@ def _list_folder_images(folder_name: str, local_dir: Path) -> list[tuple[str, st
     return results
 
 
-def _match_folder_image(
+def _match_bod_member(
     person_name: str,
     folder_images: list[tuple[str, str]],
     fallback_uri: str,
-) -> tuple[str, str]:
+) -> dict[str, str]:
     target_key = _normalize_person_key(person_name)
     target_tokens = set(target_key.split())
 
     best_uri = fallback_uri
-    best_pos = ""
+    best_meta = {"name": person_name, "post": "", "email": "", "occupation": ""}
     best_score = 0
 
     for fname, uri in folder_images:
         stem = Path(fname).stem
-        parsed_name, parsed_pos = _parse_name_position_from_stem(stem)
-        cand_key = _normalize_person_key(parsed_name)
+        meta = _parse_bod_filename_metadata(stem)
+        cand_key = _normalize_person_key(meta["name"])
         cand_tokens = set(cand_key.split())
 
         if not cand_key:
@@ -313,9 +343,23 @@ def _match_folder_image(
         if score > best_score:
             best_score = score
             best_uri = uri
-            best_pos = parsed_pos
+            best_meta = meta
 
-    return best_uri, best_pos
+    return {
+        "photo_uri": best_uri,
+        "post": best_meta["post"],
+        "email": best_meta["email"],
+        "occupation": best_meta["occupation"],
+    }
+
+
+def _match_folder_image(
+    person_name: str,
+    folder_images: list[tuple[str, str]],
+    fallback_uri: str,
+) -> tuple[str, str]:
+    matched = _match_bod_member(person_name, folder_images, fallback_uri)
+    return matched["photo_uri"], matched["post"]
 
 
 def _is_mobile_user_agent(user_agent: str) -> bool:
@@ -459,6 +503,20 @@ def get_transparent_logo_uri() -> str:
     return _LOGO_CACHE
 
 
+def get_president_portrait_uri(fallback_uri: str) -> str:
+    global _PRESIDENT_PORTRAIT_CACHE
+    if _PRESIDENT_PORTRAIT_CACHE is None:
+        local_path = IMAGES_DIR / PRESIDENT_PORTRAIT_FILENAME
+        raw_url = f"{GITHUB_RAW_BASE}/Images/{urllib.parse.quote(PRESIDENT_PORTRAIT_FILENAME)}"
+        data = _fetch_bytes(local_path, raw_url)
+        if data:
+            b64 = base64.b64encode(data).decode("ascii")
+            _PRESIDENT_PORTRAIT_CACHE = f"data:image/jpeg;base64,{b64}"
+        else:
+            _PRESIDENT_PORTRAIT_CACHE = raw_url or fallback_uri
+    return _PRESIDENT_PORTRAIT_CACHE
+
+
 def load_zip_gallery_items(seconds_per_image: float = 4.0) -> tuple[list[tuple[str, str]], float]:
     global _GALLERY_CACHE
     if _GALLERY_CACHE is None:
@@ -507,30 +565,30 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   <title>Alumni Association of Zoology — WBSU</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     /* Default: Dark Theme */
     :root {
-      --bg-gradient: linear-gradient(160deg, #051121 0%, #091d36 52%, #051224 100%);
-      --text-main: #eef6ff;
-      --text-muted: #9ec5e8;
-      --heading-color: #7cc4fa;
-      --subheading-color: #ffd180;
-      --accent: #58b4ff;
-      --accent-soft: rgba(88, 180, 255, 0.16);
+      --bg-gradient: linear-gradient(160deg, #061326 0%, #0b2240 52%, #061428 100%);
+      --text-main: #f1f7ff;
+      --text-muted: #9bc4ea;
+      --heading-color: #67c3ff;
+      --subheading-color: #ffbe6b;
+      --accent: #46e3b7;
+      --accent-soft: rgba(103, 195, 255, 0.12);
       --nav-bg: rgba(7, 21, 41, 0.94);
-      --nav-border: rgba(124, 196, 250, 0.25);
-      --theme-btn-bg: #dff0ff;
+      --nav-border: rgba(103, 195, 255, 0.25);
+      --theme-btn-bg: #e7f4ff;
       --theme-btn-text: #071e38;
       --theme-btn-border: #9bcaf7;
-      --contact-bg: linear-gradient(180deg, #020812 0%, #01050c 100%);
+      --contact-bg: linear-gradient(180deg, #030b17 0%, #01060e 100%);
       --contact-border: #1e3a5f;
       --contact-heading: #9ad2ff;
       --bottom-bar-bg: #010409;
-      --bottom-bar-text: #8ab4dc;
+      --bottom-bar-text: #eaf5ff;
       --dev-bar-bg: #000307;
-      --dev-bar-text: #729bc2;
+      --dev-bar-text: #d6ecff;
       --dark-video-screen-bg: radial-gradient(circle at 50% 45%, #0D3682 0%, #0A2D6E 58%, #072357 100%);
       --light-video-screen-bg: radial-gradient(circle at 50% 45%, #BFE4FB 0%, #A6D5F6 58%, #9BCBF0 100%);
       --loader-bg: radial-gradient(circle at 50% 45%, #0D3682 0%, #0A2D6E 58%, #072357 100%);
@@ -542,25 +600,25 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
     /* Light Theme */
     body.light-theme {
-      --bg-gradient: linear-gradient(160deg, #cce6ff 0%, #e5f2ff 52%, #d2e9ff 100%);
-      --text-main: #09223b;
-      --text-muted: #285078;
-      --heading-color: #0c4a8a;
-      --subheading-color: #8b3a12;
-      --accent: #1261b5;
-      --accent-soft: rgba(18, 97, 181, 0.12);
-      --nav-bg: rgba(226, 241, 255, 0.95);
-      --nav-border: rgba(18, 97, 181, 0.25);
+      --bg-gradient: linear-gradient(160deg, #d7ecff 0%, #eef7ff 52%, #dceeff 100%);
+      --text-main: #0c2642;
+      --text-muted: #2d557d;
+      --heading-color: #0b4f91;
+      --subheading-color: #a84313;
+      --accent: #0f766e;
+      --accent-soft: rgba(11, 79, 145, 0.09);
+      --nav-bg: rgba(232, 245, 255, 0.96);
+      --nav-border: rgba(11, 79, 145, 0.22);
       --theme-btn-bg: #081c36;
       --theme-btn-text: #eef6ff;
       --theme-btn-border: #193f6e;
       --contact-bg: linear-gradient(180deg, #8ab7e6 0%, #6d9fd6 100%);
       --contact-border: #4879b0;
       --contact-heading: #062547;
-      --bottom-bar-bg: #5889bf;
-      --bottom-bar-text: #061d36;
-      --dev-bar-bg: #4573a8;
-      --dev-bar-text: #05182c;
+      --bottom-bar-bg: #3b699c;
+      --bottom-bar-text: #f4faff;
+      --dev-bar-bg: #2c5582;
+      --dev-bar-text: #e6f3ff;
       --dark-video-screen-bg: radial-gradient(circle at 50% 45%, #0D3682 0%, #0A2D6E 58%, #072357 100%);
       --light-video-screen-bg: radial-gradient(circle at 50% 45%, #BFE4FB 0%, #A6D5F6 58%, #9BCBF0 100%);
       --loader-bg: radial-gradient(circle at 50% 45%, #BFE4FB 0%, #A6D5F6 58%, #9BCBF0 100%);
@@ -675,9 +733,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       text-decoration: none;
       color: var(--text-main);
       padding: 10px 12px;
-      font-family: "Cormorant Garamond", Georgia, serif;
-      font-weight: 700;
-      font-size: 1.12rem;
+      font-family: "Space Grotesk", sans-serif;
+      font-weight: 600;
+      font-size: 1.02rem;
       letter-spacing: 0.02em;
       transition: color 0.2s ease;
     }
@@ -702,9 +760,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       border: 1.5px solid var(--theme-btn-border);
       border-radius: 8px;
       padding: 10px 14px;
-      font-family: "Cinzel", Georgia, serif;
+      font-family: "Space Grotesk", sans-serif;
       font-size: 0.85rem;
-      font-weight: 800;
+      font-weight: 700;
       letter-spacing: 0.04em;
       cursor: pointer;
       line-height: 1;
@@ -762,21 +820,20 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     .hero-title-line {
-      font-family: "Cinzel", Georgia, serif;
+      font-family: "Fraunces", Georgia, serif;
       color: var(--heading-color);
-      font-size: 1.95rem;
-      font-weight: 800;
+      font-size: 1.98rem;
+      font-weight: 700;
       margin: 8px 0 6px 0;
       line-height: 1.25;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.02em;
     }
 
     .hero-reg {
-      font-family: "Cormorant Garamond", Georgia, serif;
+      font-family: "Space Grotesk", sans-serif;
       color: var(--subheading-color);
-      font-size: 1.2rem;
-      font-weight: 700;
-      font-style: italic;
+      font-size: 1.05rem;
+      font-weight: 600;
       margin: 10px 0 4px 0;
     }
 
@@ -787,21 +844,21 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     .section-header {
-      font-family: "Cinzel", Georgia, serif;
+      font-family: "Fraunces", Georgia, serif;
       color: var(--heading-color);
-      font-size: 1.58rem;
+      font-size: 1.62rem;
       font-weight: 700;
       margin: 84px 0 26px 0;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.02em;
       text-align: center;
     }
 
     .section-header:first-child { margin-top: 24px; }
 
     .pillar-heading {
-      font-family: "Cormorant Garamond", Georgia, serif;
+      font-family: "Space Grotesk", sans-serif;
       color: var(--subheading-color);
-      font-size: 1.34rem;
+      font-size: 1.24rem;
       font-weight: 700;
       margin: 38px 0 10px 0;
       text-align: center;
@@ -908,16 +965,16 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     .notice-pdf-badge {
       margin-left: 10px;
       font-size: 0.78rem;
-      font-family: "Cinzel", Georgia, serif;
+      font-family: "Space Grotesk", sans-serif;
       color: var(--subheading-color);
     }
 
     .committee-stack {
-      max-width: 780px;
+      max-width: 800px;
       margin: 0 auto 72px auto;
       display: flex;
       flex-direction: column;
-      gap: 38px;
+      gap: 28px;
     }
 
     .committee-row {
@@ -925,7 +982,10 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       align-items: center;
       justify-content: center;
       gap: 24px;
-      padding: 10px 14px;
+      padding: 18px 20px;
+      border-radius: 14px;
+      border: 1px solid var(--nav-border);
+      background: var(--accent-soft);
       text-align: left;
     }
 
@@ -960,26 +1020,43 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       display: flex;
       flex-direction: column;
       justify-content: center;
+      gap: 4px;
     }
 
     .committee-role {
-      font-family: "Cinzel", Georgia, serif;
+      font-family: "Space Grotesk", sans-serif;
       color: var(--subheading-color);
-      font-size: 0.9rem;
+      font-size: 0.86rem;
       font-weight: 700;
-      letter-spacing: 0.05em;
+      letter-spacing: 0.06em;
       text-transform: uppercase;
       display: block;
-      margin-bottom: 4px;
     }
 
     .committee-name {
-      font-family: "Cormorant Garamond", Georgia, serif;
+      font-family: "Fraunces", Georgia, serif;
       color: var(--heading-color);
-      font-size: 1.45rem;
+      font-size: 1.42rem;
       font-weight: 700;
       margin: 0;
     }
+
+    .committee-occupation {
+      color: var(--text-main);
+      font-size: 0.96rem;
+      font-weight: 500;
+      margin: 0;
+    }
+
+    .committee-email {
+      color: var(--accent);
+      font-size: 0.9rem;
+      font-weight: 600;
+      text-decoration: none;
+      word-break: break-word;
+    }
+
+    .committee-email:hover { text-decoration: underline; }
 
     .president-card {
       max-width: 920px;
@@ -1014,11 +1091,10 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     .president-body { flex: 1; text-align: left; }
 
     .president-designation {
-      font-family: "Cormorant Garamond", Georgia, serif;
+      font-family: "Space Grotesk", sans-serif;
       color: var(--subheading-color);
-      font-size: 1.18rem;
-      font-weight: 700;
-      font-style: italic;
+      font-size: 1.08rem;
+      font-weight: 600;
       margin: 0 0 4px 0;
     }
 
@@ -1093,7 +1169,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     .magazine-fallback-label {
-      font-family: "Cinzel", Georgia, serif;
+      font-family: "Space Grotesk", sans-serif;
       font-size: 0.85rem;
       font-weight: 700;
       color: var(--heading-color);
@@ -1232,12 +1308,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     .contact-us-inner { max-width: 1040px; margin: 0 auto; }
 
     .contact-us-title {
-      font-family: "Cinzel", Georgia, serif;
+      font-family: "Fraunces", Georgia, serif;
       color: var(--contact-heading);
-      font-size: 1.58rem;
-      font-weight: 800;
+      font-size: 1.62rem;
+      font-weight: 700;
       margin: 0 0 28px 0;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.02em;
     }
 
     .contact-columns {
@@ -1248,9 +1324,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     .contact-col-label {
-      font-family: "Cormorant Garamond", Georgia, serif;
+      font-family: "Space Grotesk", sans-serif;
       color: var(--contact-heading);
-      font-size: 1.2rem;
+      font-size: 1.12rem;
       font-weight: 700;
       display: block;
       margin-bottom: 6px;
@@ -1321,7 +1397,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     .developer-credit-link {
-      color: var(--bottom-bar-text);
+      color: var(--dev-bar-text);
       text-decoration: none;
       font-weight: 600;
     }
@@ -1390,8 +1466,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       } catch (_) {}
       try {
         const maxAge = 60 * 60 * 24 * 365;
-        document.cookie = `${THEME_COOKIE_NAME}=${encodeURIComponent(cleanTheme)}; path=/; max-age=${maxAge}; SameSite=Lax`;
-        document.cookie = `${THEME_EXPLICIT_COOKIE}=1; path=/; max-age=${maxAge}; SameSite=Lax`;
+        const secureAttr = window.location.protocol === "https:" ? "; Secure" : "";
+        document.cookie = `${THEME_COOKIE_NAME}=${encodeURIComponent(cleanTheme)}; path=/; max-age=${maxAge}; SameSite=Lax${secureAttr}`;
+        document.cookie = `${THEME_EXPLICIT_COOKIE}=1; path=/; max-age=${maxAge}; SameSite=Lax${secureAttr}`;
       } catch (_) {}
     }
 
@@ -1445,7 +1522,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
     function hideOpeningScreen() {
       const screen = document.getElementById("openingVideoScreen");
-      if (screen) screen.classList.add("hidden");
+      const vid = document.getElementById("openingVideo");
+      if (vid) {
+        try { vid.pause(); } catch (_) {}
+      }
+      if (screen) {
+        screen.classList.add("hidden");
+        screen.style.display = "none";
+      }
       setViewportForVideo(false);
     }
 
@@ -1468,14 +1552,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       const urlTheme = params.get("theme");
       const isExplicitUrl = params.get("explicit") === "1";
 
+      const storedExplicit = getStoredExplicitTheme();
+      if (storedExplicit && !isExplicitUrl) {
+        return storedExplicit;
+      }
+
       if (isExplicitUrl && (urlTheme === "Light" || urlTheme === "Dark")) {
         persistExplicitTheme(urlTheme);
         return urlTheme;
-      }
-
-      const storedExplicit = getStoredExplicitTheme();
-      if (storedExplicit) {
-        return storedExplicit;
       }
 
       if (SERVER_THEME_EXPLICIT && (SERVER_THEME === "Light" || SERVER_THEME === "Dark")) {
@@ -1493,6 +1577,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     const ACTIVE_THEME = resolveActiveTheme();
     const IS_LIGHT_THEME = ACTIVE_THEME === "Light";
     document.body.classList.toggle("light-theme", IS_LIGHT_THEME);
+    if (getStoredExplicitTheme() === ACTIVE_THEME) {
+      persistExplicitTheme(ACTIVE_THEME);
+    }
 
     const URL_PARAMS = new URLSearchParams(window.location.search);
     const IS_INTERNAL_NAV = URL_PARAMS.get("nav") === "1";
@@ -1522,6 +1609,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         EARLY_VIDEO.setAttribute("src", targetVideoUrl);
         EARLY_VIDEO.load();
       }
+      EARLY_SCREEN.style.display = "flex";
       EARLY_SCREEN.classList.remove("hidden");
     } else {
       markIntroPlayedInSession();
@@ -1592,6 +1680,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             <div class="committee-text">
               <span class="committee-role">{{ member.display_role }}</span>
               <h3 class="committee-name">{{ member.name }}</h3>
+              {% if member.occupation %}
+                <p class="committee-occupation">{{ member.occupation }}</p>
+              {% endif %}
+              {% if member.email %}
+                <a class="committee-email" href="mailto:{{ member.email }}">{{ member.email }}</a>
+              {% endif %}
             </div>
           </div>
         {% endfor %}
@@ -1609,7 +1703,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             <div class="committee-text">
               <h3 class="committee-name">{{ advisor.name }}</h3>
               {% if advisor.designation %}
-                <p class="muted-copy" style="text-align:inherit; margin:4px 0 0 0;">{{ advisor.designation }}</p>
+                <p class="committee-occupation">{{ advisor.designation }}</p>
               {% endif %}
             </div>
           </div>
@@ -1718,13 +1812,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       <h2 class="section-header">Events</h2>
       {% if gallery_items %}
         <div class="gallery-expand-grid" data-gallery-group="events">
-          {% for uri, fname in gallery_items %}
+          {% for uri, _ in gallery_items %}
             <button type="button"
                     class="gallery-expand-btn"
                     onclick="openFullscreenImage('events', {{ loop.index0 }})"
                     title="Click to expand fullscreen">
               <div class="gallery-expand-thumb">
-                <img src="{{ uri }}" alt="{{ fname }}" oncontextmenu="return false;" />
+                <img src="{{ uri }}" alt="" oncontextmenu="return false;" />
               </div>
             </button>
           {% endfor %}
@@ -1829,12 +1923,36 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         return;
       }
 
-      vid.addEventListener("ended", hideOpeningScreen, { once: true });
-      vid.addEventListener("error", hideOpeningScreen, { once: true });
+      let finished = false;
+      function finishIntro() {
+        if (finished) return;
+        finished = true;
+        hideOpeningScreen();
+      }
+
+      vid.addEventListener("ended", finishIntro, { once: true });
+      vid.addEventListener("error", finishIntro, { once: true });
+      vid.addEventListener("abort", finishIntro, { once: true });
+      vid.addEventListener("canplay", function () {
+        if (vid.paused) {
+          vid.play().catch(finishIntro);
+        }
+      }, { once: true });
+
+      const safetyTimer = window.setTimeout(finishIntro, 12000);
+      vid.addEventListener("ended", function () { window.clearTimeout(safetyTimer); }, { once: true });
 
       const p = vid.play();
       if (p !== undefined) {
-        p.catch(function () { hideOpeningScreen(); });
+        p.then(function () {
+          if (vid.ended || (vid.duration && vid.currentTime >= vid.duration - 0.1)) {
+            window.clearTimeout(safetyTimer);
+            finishIntro();
+          }
+        }).catch(function () {
+          window.clearTimeout(safetyTimer);
+          finishIntro();
+        });
       }
     })();
 
@@ -1881,7 +1999,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       url.searchParams.set("theme", next);
       url.searchParams.set("explicit", "1");
       url.searchParams.set("nav", "1");
-      window.location.href = url.toString();
+      window.location.href = "/set-theme?theme=" + encodeURIComponent(next) + "&redirect=" + encodeURIComponent(url.pathname + url.search);
     }
 
     function renderFullscreenItem() {
@@ -1895,7 +2013,11 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       img.src = item.uri;
       img.alt = item.label || "Expanded view";
       if (cap) {
-        cap.textContent = item.label ? `${item.label} (${safeIndex + 1} / ${items.length})` : `${safeIndex + 1} / ${items.length}`;
+        if (ACTIVE_GALLERY_GROUP === "events") {
+          cap.textContent = `${safeIndex + 1} / ${items.length}`;
+        } else {
+          cap.textContent = item.label ? `${item.label} (${safeIndex + 1} / ${items.length})` : `${safeIndex + 1} / ${items.length}`;
+        }
       }
     }
 
@@ -1940,6 +2062,21 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 """
 
 
+@app.route("/set-theme")
+def set_theme():
+    theme = request.args.get("theme", "Dark")
+    if theme not in ("Light", "Dark"):
+        theme = "Dark"
+    target = request.args.get("redirect", "/?page=Home&nav=1")
+    if not target.startswith("/"):
+        target = "/"
+    resp = make_response(redirect(target, code=302))
+    max_age = 60 * 60 * 24 * 365
+    resp.set_cookie("aaz_wbsu_theme", theme, max_age=max_age, path="/", samesite="Lax")
+    resp.set_cookie("aaz_wbsu_theme_explicit", "1", max_age=max_age, path="/", samesite="Lax")
+    return resp
+
+
 @app.route("/")
 @app.route("/api/index")
 def home():
@@ -1952,11 +2089,11 @@ def home():
     query_theme = request.args.get("theme")
     query_explicit = request.args.get("explicit") == "1"
 
-    if query_explicit and query_theme in ("Light", "Dark"):
-        theme = query_theme
-        theme_explicit = True
-    elif cookie_explicit and cookie_theme in ("Light", "Dark"):
+    if cookie_explicit and cookie_theme in ("Light", "Dark"):
         theme = cookie_theme
+        theme_explicit = True
+    elif query_explicit and query_theme in ("Light", "Dark"):
+        theme = query_theme
         theme_explicit = True
     elif query_theme in ("Light", "Dark"):
         theme = query_theme
@@ -1983,7 +2120,7 @@ def home():
     gallery_items, gallery_duration = load_zip_gallery_items(seconds_per_image=4.0)
     natures_bliss_items = get_natures_bliss_items()
 
-    events_js_items = [{"uri": uri, "label": Path(fname).stem} for uri, fname in gallery_items]
+    events_js_items = [{"uri": uri, "label": ""} for uri, _ in gallery_items]
     natures_bliss_js_items = [{"uri": item["uri"], "label": item["label"]} for item in natures_bliss_items]
 
     published_notices = get_published_notices()
@@ -1996,14 +2133,20 @@ def home():
     enriched_committee = []
     for idx, member in enumerate(COMMITTEE_MEMBERS):
         fallback_uri = gallery_items[idx % len(gallery_items)][0] if gallery_items else logo_uri
-        photo_uri, parsed_position = _match_folder_image(member["name"], bod_images, fallback_uri)
-        display_role = parsed_position or member["role"]
-        enriched_committee.append({**member, "photo_uri": photo_uri, "display_role": display_role})
+        matched = _match_bod_member(member["name"], bod_images, fallback_uri)
+        display_role = _normalize_role_spelling(matched["post"] or member["role"])
+        enriched_committee.append(
+            {
+                **member,
+                "photo_uri": matched["photo_uri"],
+                "display_role": display_role,
+                "occupation": matched["occupation"],
+                "email": matched["email"],
+            }
+        )
 
     president_fallback = enriched_committee[0]["photo_uri"] if enriched_committee else logo_uri
-    president_photo_uri, _ = _match_folder_image(
-        PRESIDENT_MESSAGE["lookup_name"], bod_images, president_fallback
-    )
+    president_photo_uri = get_president_portrait_uri(president_fallback)
     enriched_president_message = {**PRESIDENT_MESSAGE, "photo_uri": president_photo_uri}
 
     advisor_images = _list_folder_images("Special Advisors", ADVISORS_IMAGES_DIR)
