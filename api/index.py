@@ -562,27 +562,28 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta id="viewportMeta" name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta id="themeColorMeta" name="theme-color" content="{{ '#e5f2ff' if theme == 'Light' else '#091d36' }}" />
   <title>Alumni Association of Zoology — WBSU</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     /* Default: Dark Theme */
     :root {
-      --bg-gradient: linear-gradient(160deg, #061326 0%, #0b2240 52%, #061428 100%);
-      --text-main: #f1f7ff;
-      --text-muted: #9bc4ea;
-      --heading-color: #67c3ff;
-      --subheading-color: #ffbe6b;
-      --accent: #46e3b7;
-      --accent-soft: rgba(103, 195, 255, 0.12);
+      --bg-gradient: linear-gradient(160deg, #051121 0%, #091d36 52%, #051224 100%);
+      --text-main: #eef6ff;
+      --text-muted: #9ec5e8;
+      --heading-color: #7cc4fa;
+      --subheading-color: #ffd180;
+      --accent: #58b4ff;
+      --accent-soft: rgba(88, 180, 255, 0.16);
       --nav-bg: rgba(7, 21, 41, 0.94);
-      --nav-border: rgba(103, 195, 255, 0.25);
-      --theme-btn-bg: #e7f4ff;
+      --nav-border: rgba(124, 196, 250, 0.25);
+      --theme-btn-bg: #dff0ff;
       --theme-btn-text: #071e38;
       --theme-btn-border: #9bcaf7;
-      --contact-bg: linear-gradient(180deg, #030b17 0%, #01060e 100%);
+      --contact-bg: linear-gradient(180deg, #020812 0%, #01050c 100%);
       --contact-border: #1e3a5f;
       --contact-heading: #9ad2ff;
       --bottom-bar-bg: #010409;
@@ -600,15 +601,15 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
     /* Light Theme */
     body.light-theme {
-      --bg-gradient: linear-gradient(160deg, #d7ecff 0%, #eef7ff 52%, #dceeff 100%);
-      --text-main: #0c2642;
-      --text-muted: #2d557d;
-      --heading-color: #0b4f91;
-      --subheading-color: #a84313;
-      --accent: #0f766e;
-      --accent-soft: rgba(11, 79, 145, 0.09);
-      --nav-bg: rgba(232, 245, 255, 0.96);
-      --nav-border: rgba(11, 79, 145, 0.22);
+      --bg-gradient: linear-gradient(160deg, #cce6ff 0%, #e5f2ff 52%, #d2e9ff 100%);
+      --text-main: #09223b;
+      --text-muted: #285078;
+      --heading-color: #0c4a8a;
+      --subheading-color: #8b3a12;
+      --accent: #1261b5;
+      --accent-soft: rgba(18, 97, 181, 0.12);
+      --nav-bg: rgba(226, 241, 255, 0.95);
+      --nav-border: rgba(18, 97, 181, 0.25);
       --theme-btn-bg: #081c36;
       --theme-btn-text: #eef6ff;
       --theme-btn-border: #193f6e;
@@ -733,9 +734,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       text-decoration: none;
       color: var(--text-main);
       padding: 10px 12px;
-      font-family: "Space Grotesk", sans-serif;
-      font-weight: 600;
-      font-size: 1.02rem;
+      font-family: "Cormorant Garamond", Georgia, serif;
+      font-weight: 700;
+      font-size: 1.12rem;
       letter-spacing: 0.02em;
       transition: color 0.2s ease;
     }
@@ -760,9 +761,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       border: 1.5px solid var(--theme-btn-border);
       border-radius: 8px;
       padding: 10px 14px;
-      font-family: "Space Grotesk", sans-serif;
+      font-family: "Cinzel", Georgia, serif;
       font-size: 0.85rem;
-      font-weight: 700;
+      font-weight: 800;
       letter-spacing: 0.04em;
       cursor: pointer;
       line-height: 1;
@@ -820,20 +821,21 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     .hero-title-line {
-      font-family: "Fraunces", Georgia, serif;
+      font-family: "Cinzel", Georgia, serif;
       color: var(--heading-color);
-      font-size: 1.98rem;
-      font-weight: 700;
+      font-size: 1.95rem;
+      font-weight: 800;
       margin: 8px 0 6px 0;
       line-height: 1.25;
-      letter-spacing: 0.02em;
+      letter-spacing: 0.04em;
     }
 
     .hero-reg {
-      font-family: "Space Grotesk", sans-serif;
+      font-family: "Cormorant Garamond", Georgia, serif;
       color: var(--subheading-color);
-      font-size: 1.05rem;
-      font-weight: 600;
+      font-size: 1.2rem;
+      font-weight: 700;
+      font-style: italic;
       margin: 10px 0 4px 0;
     }
 
@@ -844,21 +846,21 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     .section-header {
-      font-family: "Fraunces", Georgia, serif;
+      font-family: "Cinzel", Georgia, serif;
       color: var(--heading-color);
-      font-size: 1.62rem;
+      font-size: 1.58rem;
       font-weight: 700;
       margin: 84px 0 26px 0;
-      letter-spacing: 0.02em;
+      letter-spacing: 0.04em;
       text-align: center;
     }
 
     .section-header:first-child { margin-top: 24px; }
 
     .pillar-heading {
-      font-family: "Space Grotesk", sans-serif;
+      font-family: "Cormorant Garamond", Georgia, serif;
       color: var(--subheading-color);
-      font-size: 1.24rem;
+      font-size: 1.34rem;
       font-weight: 700;
       margin: 38px 0 10px 0;
       text-align: center;
@@ -965,7 +967,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     .notice-pdf-badge {
       margin-left: 10px;
       font-size: 0.78rem;
-      font-family: "Space Grotesk", sans-serif;
+      font-family: "Cinzel", Georgia, serif;
       color: var(--subheading-color);
     }
 
@@ -1024,19 +1026,19 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     .committee-role {
-      font-family: "Space Grotesk", sans-serif;
+      font-family: "Cinzel", Georgia, serif;
       color: var(--subheading-color);
-      font-size: 0.86rem;
+      font-size: 0.88rem;
       font-weight: 700;
-      letter-spacing: 0.06em;
+      letter-spacing: 0.05em;
       text-transform: uppercase;
       display: block;
     }
 
     .committee-name {
-      font-family: "Fraunces", Georgia, serif;
+      font-family: "Cormorant Garamond", Georgia, serif;
       color: var(--heading-color);
-      font-size: 1.42rem;
+      font-size: 1.48rem;
       font-weight: 700;
       margin: 0;
     }
@@ -1091,10 +1093,11 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     .president-body { flex: 1; text-align: left; }
 
     .president-designation {
-      font-family: "Space Grotesk", sans-serif;
+      font-family: "Cormorant Garamond", Georgia, serif;
       color: var(--subheading-color);
-      font-size: 1.08rem;
-      font-weight: 600;
+      font-size: 1.18rem;
+      font-weight: 700;
+      font-style: italic;
       margin: 0 0 4px 0;
     }
 
@@ -1169,7 +1172,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     .magazine-fallback-label {
-      font-family: "Space Grotesk", sans-serif;
+      font-family: "Cinzel", Georgia, serif;
       font-size: 0.85rem;
       font-weight: 700;
       color: var(--heading-color);
@@ -1308,12 +1311,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     .contact-us-inner { max-width: 1040px; margin: 0 auto; }
 
     .contact-us-title {
-      font-family: "Fraunces", Georgia, serif;
+      font-family: "Cinzel", Georgia, serif;
       color: var(--contact-heading);
-      font-size: 1.62rem;
-      font-weight: 700;
+      font-size: 1.58rem;
+      font-weight: 800;
       margin: 0 0 28px 0;
-      letter-spacing: 0.02em;
+      letter-spacing: 0.04em;
     }
 
     .contact-columns {
@@ -1324,9 +1327,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     .contact-col-label {
-      font-family: "Space Grotesk", sans-serif;
+      font-family: "Cormorant Garamond", Georgia, serif;
       color: var(--contact-heading);
-      font-size: 1.12rem;
+      font-size: 1.2rem;
       font-weight: 700;
       display: block;
       margin-bottom: 6px;
@@ -1547,15 +1550,19 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       return "Dark";
     }
 
+    function applyThemeVisuals(themeName) {
+      const isLight = themeName === "Light";
+      document.body.classList.toggle("light-theme", isLight);
+      const colorMeta = document.getElementById("themeColorMeta");
+      if (colorMeta) {
+        colorMeta.setAttribute("content", isLight ? "#e5f2ff" : "#091d36");
+      }
+    }
+
     function resolveActiveTheme() {
       const params = new URLSearchParams(window.location.search);
       const urlTheme = params.get("theme");
       const isExplicitUrl = params.get("explicit") === "1";
-
-      const storedExplicit = getStoredExplicitTheme();
-      if (storedExplicit && !isExplicitUrl) {
-        return storedExplicit;
-      }
 
       if (isExplicitUrl && (urlTheme === "Light" || urlTheme === "Dark")) {
         persistExplicitTheme(urlTheme);
@@ -1567,6 +1574,11 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         return SERVER_THEME;
       }
 
+      const storedExplicit = getStoredExplicitTheme();
+      if (storedExplicit) {
+        return storedExplicit;
+      }
+
       if (urlTheme === "Light" || urlTheme === "Dark") {
         return urlTheme;
       }
@@ -1576,10 +1588,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
     const ACTIVE_THEME = resolveActiveTheme();
     const IS_LIGHT_THEME = ACTIVE_THEME === "Light";
-    document.body.classList.toggle("light-theme", IS_LIGHT_THEME);
-    if (getStoredExplicitTheme() === ACTIVE_THEME) {
-      persistExplicitTheme(ACTIVE_THEME);
-    }
+    applyThemeVisuals(ACTIVE_THEME);
 
     const URL_PARAMS = new URLSearchParams(window.location.search);
     const IS_INTERNAL_NAV = URL_PARAMS.get("nav") === "1";
@@ -1622,7 +1631,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     <div class="page-tabs">
       {% for p in pages %}
         <a class="page-tab-link {{ 'active' if p == page else '' }}"
-           href="/?page={{ p | urlencode }}&theme={{ theme }}&explicit={{ '1' if theme_explicit else '0' }}&nav=1">{{ p }}</a>
+           href="/?page={{ p | urlencode }}&theme={{ theme }}&explicit=1&nav=1">{{ p }}</a>
       {% endfor %}
     </div>
     <div class="extreme-right-theme">
@@ -1995,6 +2004,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       const isLightNow = document.body.classList.contains("light-theme");
       const next = isLightNow ? "Dark" : "Light";
       persistExplicitTheme(next);
+      applyThemeVisuals(next);
+      syncNavigationThemeLinks(next);
       markIntroPlayedInSession();
       url.searchParams.set("theme", next);
       url.searchParams.set("explicit", "1");
@@ -2067,7 +2078,7 @@ def set_theme():
     theme = request.args.get("theme", "Dark")
     if theme not in ("Light", "Dark"):
         theme = "Dark"
-    target = request.args.get("redirect", "/?page=Home&nav=1")
+    target = request.args.get("redirect", "/?page=Home&explicit=1&nav=1")
     if not target.startswith("/"):
         target = "/"
     resp = make_response(redirect(target, code=302))
@@ -2089,11 +2100,11 @@ def home():
     query_theme = request.args.get("theme")
     query_explicit = request.args.get("explicit") == "1"
 
-    if cookie_explicit and cookie_theme in ("Light", "Dark"):
-        theme = cookie_theme
-        theme_explicit = True
-    elif query_explicit and query_theme in ("Light", "Dark"):
+    if query_explicit and query_theme in ("Light", "Dark"):
         theme = query_theme
+        theme_explicit = True
+    elif cookie_explicit and cookie_theme in ("Light", "Dark"):
+        theme = cookie_theme
         theme_explicit = True
     elif query_theme in ("Light", "Dark"):
         theme = query_theme
