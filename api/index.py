@@ -16,9 +16,11 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 IMAGES_DIR = BASE_DIR / "Images"
 BOD_IMAGES_DIR = IMAGES_DIR / "BOD"
 ADVISORS_IMAGES_DIR = IMAGES_DIR / "Special Advisors"
+DISTINGUISHED_ALUMNI_IMAGES_DIR = IMAGES_DIR / "Distinguished alumni"
 PHOTO_GALLERY_DIR = IMAGES_DIR / "Photo Gallery"
 MAGAZINES_DIR = BASE_DIR / "Magazines"
 NOTICES_DIR = BASE_DIR / "Notices"
+ALUMNI_DETAILS_DIR = BASE_DIR / "Alumni details"
 VIDEOS_DIR = BASE_DIR / "Videos"
 PDF_DIR = BASE_DIR / "pdfs"
 
@@ -188,11 +190,15 @@ PRESIDENT_MESSAGE = {
     ],
 }
 
-ALUMNI_PDFS = [
-    {"year": "Batch of 2020", "filename": "alumni_2020.pdf"},
-    {"year": "Batch of 2021", "filename": "alumni_2021.pdf"},
-    {"year": "Batch of 2022", "filename": "alumni_2022.pdf"},
-    {"year": "Batch of 2023", "filename": "alumni_2023.pdf"},
+ALUMNI_DIRECTORY_ITEMS = [
+    {
+        "filename": "MSC_student_directory.pdf",
+        "label": "M.Sc. Student Directory",
+    },
+    {
+        "filename": "Phd_scholar_directory.pdf",
+        "label": "Ph.D. Scholar Directory",
+    },
 ]
 
 # Seeded notice list; any additional PDFs uploaded into `Notices/` are also picked up automatically.
@@ -203,12 +209,6 @@ NOTICE_ITEMS: list[dict[str, str]] = [
         "label": "AAZ_BOD_1st_meeting_2026",
         "raw_url": f"{GITHUB_RAW_BASE}/Notices/AAZ_BOD_1st_meeting_2026.pdf",
     },
-]
-
-NOTABLE_ALUMNI = [
-    {"name": "Subhojit Das", "position": "Senior Scientist, ISRO", "email": "subhojit.das@example.com"},
-    {"name": "Riya Chakraborty", "position": "IAS Officer, Govt. of West Bengal", "email": "riya.ias@example.com"},
-    {"name": "Kaushik Bose", "position": "VP of Engineering, Google", "email": "kaushik.b@example.com"},
 ]
 
 CONTACT_INFO = {
@@ -230,6 +230,7 @@ _LOGO_CACHE: str | None = None
 _PRESIDENT_PORTRAIT_CACHE: str | None = None
 _FOLDER_IMAGES_CACHE: dict[str, list[tuple[str, str]]] = {}
 _MAGAZINES_CACHE: list[dict[str, str]] | None = None
+_ALUMNI_DETAILS_CACHE: list[dict[str, str]] | None = None
 
 
 def _normalize_role_spelling(role: str) -> str:
@@ -275,7 +276,7 @@ def _parse_bod_filename_metadata(stem: str) -> dict[str, str]:
 
 def _parse_advisor_filename_metadata(stem: str) -> dict[str, str]:
     """
-    Parse Special Advisors filenames formatted as:
+    Parse filenames formatted as:
       "Name_Designation_Email ID"
     """
     parts = [p.strip() for p in stem.split("_")]
@@ -432,6 +433,22 @@ def _match_advisor_member(
     }
 
 
+def get_distinguished_alumni() -> list[dict[str, str]]:
+    folder_images = _list_folder_images("Distinguished alumni", DISTINGUISHED_ALUMNI_IMAGES_DIR)
+    items: list[dict[str, str]] = []
+    for fname, uri in folder_images:
+        meta = _parse_advisor_filename_metadata(Path(fname).stem)
+        items.append(
+            {
+                "name": meta["name"] or Path(fname).stem,
+                "designation": meta["designation"],
+                "email": meta["email"],
+                "photo_uri": uri,
+            }
+        )
+    return items
+
+
 def _is_mobile_user_agent(user_agent: str) -> bool:
     ua = (user_agent or "").lower()
     mobile_tokens = (
@@ -489,6 +506,74 @@ def get_published_notices() -> list[dict[str, str]]:
         )
 
     return discovered
+
+
+def get_alumni_directory_pdfs() -> list[dict[str, str]]:
+    global _ALUMNI_DETAILS_CACHE
+    if _ALUMNI_DETAILS_CACHE is not None:
+        return _ALUMNI_DETAILS_CACHE
+
+    discovered: list[dict[str, str]] = []
+    seen_filenames: set[str] = set()
+
+    if ALUMNI_DETAILS_DIR.exists() and ALUMNI_DETAILS_DIR.is_dir():
+        for pdf_path in sorted(ALUMNI_DETAILS_DIR.glob("*.pdf"), key=lambda p: p.name.lower()):
+            fname = pdf_path.name
+            if fname in seen_filenames:
+                continue
+            seen_filenames.add(fname)
+            discovered.append(
+                {
+                    "filename": fname,
+                    "ascii_name": _sanitize_ascii_filename(fname),
+                    "label": pdf_path.stem.replace("_", " "),
+                    "raw_url": f"{GITHUB_RAW_BASE}/Alumni%20details/{urllib.parse.quote(fname)}",
+                }
+            )
+
+    for item in ALUMNI_DIRECTORY_ITEMS:
+        fname = item["filename"]
+        if fname in seen_filenames:
+            continue
+        seen_filenames.add(fname)
+        discovered.append(
+            {
+                "filename": fname,
+                "ascii_name": _sanitize_ascii_filename(fname),
+                "label": item["label"],
+                "raw_url": f"{GITHUB_RAW_BASE}/Alumni%20details/{urllib.parse.quote(fname)}",
+            }
+        )
+
+    if not discovered:
+        api_url = f"{GITHUB_API_CONTENTS_BASE}/Alumni%20details"
+        try:
+            req = urllib.request.Request(api_url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                entries = json.loads(resp.read().decode("utf-8"))
+                if isinstance(entries, list):
+                    for entry in sorted(entries, key=lambda e: str(e.get("name", "")).lower()):
+                        fname = entry.get("name", "")
+                        if entry.get("type") == "file" and fname.lower().endswith(".pdf"):
+                            if fname in seen_filenames:
+                                continue
+                            seen_filenames.add(fname)
+                            raw_url = entry.get("download_url") or (
+                                f"{GITHUB_RAW_BASE}/Alumni%20details/{urllib.parse.quote(fname)}"
+                            )
+                            discovered.append(
+                                {
+                                    "filename": fname,
+                                    "ascii_name": _sanitize_ascii_filename(fname),
+                                    "label": Path(fname).stem.replace("_", " "),
+                                    "raw_url": raw_url,
+                                }
+                            )
+        except Exception:
+            pass
+
+    _ALUMNI_DETAILS_CACHE = discovered
+    return _ALUMNI_DETAILS_CACHE
 
 
 def get_published_magazines() -> list[dict[str, str]]:
@@ -774,9 +859,10 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     .opening-video-screen.hidden {
-      display: none;
+      display: none !important;
+      visibility: hidden !important;
       opacity: 0;
-      pointer-events: none;
+      pointer-events: none !important;
     }
 
     .opening-video-screen video {
@@ -1201,24 +1287,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
     .president-message-text p:last-child { margin-bottom: 0; }
 
-    .item-block {
-      max-width: 820px;
-      margin: 0 auto 44px auto;
-      text-align: center;
-    }
-
-    .dl-arrow-link {
-      display: inline-block;
-      margin-top: 10px;
-      padding: 8px 14px;
-      border-radius: 8px;
-      background: var(--accent-soft);
-      color: var(--heading-color);
-      text-decoration: none;
-      font-weight: 800;
-      font-size: 1.05rem;
-    }
-
     .magazine-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
@@ -1530,7 +1598,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     const THEME_EXPLICIT_COOKIE = "aaz_wbsu_theme_explicit";
     const INTRO_PLAYED_KEY = "aaz_wbsu_intro_played";
     const MOBILE_VIEWPORT_CONTENT = "width=device-width, initial-scale=1.0, viewport-fit=cover";
-    const DESKTOP_VIDEO_VIEWPORT_CONTENT = "width=1280";
 
     const SERVER_THEME = "{{ theme }}";
     const SERVER_THEME_EXPLICIT = {{ 'true' if theme_explicit else 'false' }};
@@ -1616,7 +1683,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     function setViewportForVideo(isVideoActive) {
       const meta = document.getElementById("viewportMeta") || document.querySelector('meta[name="viewport"]');
       if (meta) {
-        meta.setAttribute("content", isVideoActive ? DESKTOP_VIDEO_VIEWPORT_CONTENT : MOBILE_VIEWPORT_CONTENT);
+        meta.setAttribute("content", MOBILE_VIEWPORT_CONTENT);
       }
     }
 
@@ -1624,11 +1691,18 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       const screen = document.getElementById("openingVideoScreen");
       const vid = document.getElementById("openingVideo");
       if (vid) {
-        try { vid.pause(); } catch (_) {}
+        try {
+          vid.pause();
+          vid.removeAttribute("src");
+          vid.load();
+        } catch (_) {}
       }
       if (screen) {
         screen.classList.add("hidden");
         screen.style.display = "none";
+        screen.style.visibility = "hidden";
+        screen.style.pointerEvents = "none";
+        screen.setAttribute("aria-hidden", "true");
       }
       setViewportForVideo(false);
     }
@@ -1716,6 +1790,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         EARLY_VIDEO.load();
       }
       EARLY_SCREEN.style.display = "flex";
+      EARLY_SCREEN.style.visibility = "visible";
+      EARLY_SCREEN.style.pointerEvents = "auto";
+      EARLY_SCREEN.setAttribute("aria-hidden", "false");
       EARLY_SCREEN.classList.remove("hidden");
     } else {
       markIntroPlayedInSession();
@@ -1855,27 +1932,48 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       {% endif %}
 
     {% elif page == "Alumni Corner" %}
-      <h2 class="section-header">Notable Alumni</h2>
-      {% for alum in notable_alumni %}
-        <div class="item-block">
-          <h3 class="pillar-heading">{{ alum.name }}</h3>
-          <p class="body-copy" style="margin-bottom:4px;">{{ alum.position }}</p>
-          <p class="muted-copy">{{ alum.email }}</p>
+      <h2 class="section-header">Hall of Fame: Distinguished Alumni</h2>
+      {% if distinguished_alumni %}
+        <div class="committee-stack">
+          {% for alum in distinguished_alumni %}
+            <div class="committee-row">
+              <div class="committee-media">
+                <div class="committee-frame">
+                  <img src="{{ alum.photo_uri }}" alt="{{ alum.name }}" />
+                </div>
+              </div>
+              <div class="committee-text">
+                <h3 class="committee-name">{{ alum.name }}</h3>
+                {% if alum.designation %}
+                  <p class="committee-occupation">{{ alum.designation }}</p>
+                {% endif %}
+                {% if alum.email %}
+                  <a class="committee-email" href="mailto:{{ alum.email }}">{{ alum.email }}</a>
+                {% endif %}
+              </div>
+            </div>
+          {% endfor %}
         </div>
-      {% endfor %}
+      {% else %}
+        <p class="muted-copy">No distinguished alumni profiles found in <code>Images/Distinguished alumni/</code> yet.</p>
+      {% endif %}
 
-      <h2 class="section-header">Year-by-Year Alumni Directory</h2>
-      {% for item in alumni_pdfs %}
-        <div class="item-block">
-          <h3 class="pillar-heading">{{ item.year }}</h3>
-          <p class="muted-copy" style="margin-bottom:4px;">Student Names &amp; Email IDs</p>
-          {% if item.exists %}
-            <a class="dl-arrow-link" href="/pdf/{{ item.filename | urlencode }}" target="_blank" title="Open PDF">⬇</a>
-          {% else %}
-            <p class="muted-copy">Add <code>pdfs/{{ item.filename }}</code> to enable download.</p>
-          {% endif %}
+      <h2 class="section-header">Alumni Directory</h2>
+      {% if alumni_directory %}
+        <div class="notices-page-list">
+          {% for doc in alumni_directory %}
+            <a class="notice-page-row"
+               href="{{ doc.open_url }}"
+               target="_blank"
+               rel="noopener noreferrer">
+              <span>{{ doc.label }}</span>
+              <span class="notice-pdf-badge">[PDF]</span>
+            </a>
+          {% endfor %}
         </div>
-      {% endfor %}
+      {% else %}
+        <p class="muted-copy">No alumni directory PDFs found in <code>Alumni details/</code> yet.</p>
+      {% endif %}
 
     {% elif page == "Magazines & Gallery" %}
       <h2 class="section-header">Magazines</h2>
@@ -2049,7 +2147,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       const screen = document.getElementById("openingVideoScreen");
       const vid = document.getElementById("openingVideo");
       if (!screen || !vid) {
-        setViewportForVideo(false);
+        hideOpeningScreen();
         return;
       }
 
@@ -2281,6 +2379,12 @@ def home():
 
     president_fallback = enriched_committee[0]["photo_uri"] if enriched_committee else logo_uri
     president_photo_uri = get_president_portrait_uri(president_fallback)
+    if enriched_committee:
+        enriched_committee[0]["photo_uri"] = president_photo_uri
+        enriched_committee[0]["occupation"] = (
+            enriched_committee[0]["occupation"] or "Associate Professor, Head, Dept of Zoology, WBSU"
+        )
+        enriched_committee[0]["email"] = enriched_committee[0]["email"] or "shamee1405@gmail.com"
     enriched_president_message = {**PRESIDENT_MESSAGE, "photo_uri": president_photo_uri}
 
     advisor_images = _list_folder_images("Special Advisors", ADVISORS_IMAGES_DIR)
@@ -2297,9 +2401,12 @@ def home():
             }
         )
 
-    pdf_rows = [
-        {"year": item["year"], "filename": item["filename"], "exists": (PDF_DIR / item["filename"]).exists()}
-        for item in ALUMNI_PDFS
+    distinguished_alumni = get_distinguished_alumni()
+
+    alumni_directory_pdfs = get_alumni_directory_pdfs()
+    alumni_directory_rows = [
+        {"filename": item["filename"], "label": item["label"], "open_url": f"/view-alumni-detail/{idx}"}
+        for idx, item in enumerate(alumni_directory_pdfs)
     ]
 
     published_magazines = get_published_magazines()
@@ -2341,8 +2448,8 @@ def home():
         committee=enriched_committee,
         special_advisors=enriched_advisors,
         president_message=enriched_president_message,
-        notable_alumni=NOTABLE_ALUMNI,
-        alumni_pdfs=pdf_rows,
+        distinguished_alumni=distinguished_alumni,
+        alumni_directory=alumni_directory_rows,
         magazines=magazine_rows,
         contact=CONTACT_INFO,
         developer=DEVELOPER_INFO,
@@ -2365,6 +2472,32 @@ def view_notice_inline(notice_idx: int):
     item = published_notices[notice_idx]
     try:
         local_path = NOTICES_DIR / item["filename"]
+        pdf_bytes = _fetch_bytes(local_path, item["raw_url"])
+        if not pdf_bytes:
+            return redirect(item["raw_url"], code=302)
+
+        return Response(
+            pdf_bytes,
+            status=200,
+            headers={
+                "Content-Type": "application/pdf",
+                "Content-Disposition": f'inline; filename="{item["ascii_name"]}"',
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+    except Exception:
+        return redirect(item["raw_url"], code=302)
+
+
+@app.route("/view-alumni-detail/<int:doc_idx>")
+def view_alumni_detail_inline(doc_idx: int):
+    docs = get_alumni_directory_pdfs()
+    if doc_idx < 0 or doc_idx >= len(docs):
+        return Response("Directory PDF not found", status=404)
+
+    item = docs[doc_idx]
+    try:
+        local_path = ALUMNI_DETAILS_DIR / item["filename"]
         pdf_bytes = _fetch_bytes(local_path, item["raw_url"])
         if not pdf_bytes:
             return redirect(item["raw_url"], code=302)
