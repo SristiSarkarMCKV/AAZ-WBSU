@@ -1932,7 +1932,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       {% endif %}
 
     {% elif page == "Alumni Corner" %}
-      <h2 class="section-header">Hall of Fame: Distinguished Alumni</h2>
+      <h2 class="section-header">Join the alumni: India &amp; Abroad</h2>
       {% if distinguished_alumni %}
         <div class="committee-stack">
           {% for alum in distinguished_alumni %}
@@ -1955,7 +1955,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           {% endfor %}
         </div>
       {% else %}
-        <p class="muted-copy">No distinguished alumni profiles found in <code>Images/Distinguished alumni/</code> yet.</p>
+        <p class="muted-copy">No alumni profiles found in <code>Images/Distinguished alumni/</code> yet.</p>
       {% endif %}
 
       <h2 class="section-header">Alumni Directory</h2>
