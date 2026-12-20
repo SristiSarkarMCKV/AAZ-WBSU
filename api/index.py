@@ -1600,12 +1600,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     const THEME_EXPLICIT_KEY = "aaz_wbsu_theme_explicit";
     const THEME_COOKIE_NAME = "aaz_wbsu_theme";
     const THEME_EXPLICIT_COOKIE = "aaz_wbsu_theme_explicit";
-    const INTRO_PLAYED_KEY = "aaz_wbsu_intro_played";
-    const INTRO_DURATION_MS = 10000;
+    const INTRO_DONE_KEY = "aaz_wbsu_intro_done";
+    const INTRO_MAX_MS = 10000;
     const MOBILE_VIEWPORT_CONTENT = "width=device-width, initial-scale=1.0, viewport-fit=cover";
-
-    const SERVER_THEME = "{{ theme }}";
-    const SERVER_THEME_EXPLICIT = {{ 'true' if theme_explicit else 'false' }};
 
     const VIDEO_URLS = {
       desktop: { Dark: "{{ dark_video_url }}", Light: "{{ light_video_url }}" },
@@ -1613,7 +1610,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     };
 
     const SERVER_IS_MOBILE = {{ 'true' if is_mobile_ua else 'false' }};
-    let INTRO_REDIRECT_TIMER = null;
+    let INTRO_TIMER = null;
 
     function readCookie(name) {
       const prefix = name + "=";
@@ -1636,18 +1633,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       } catch (_) {}
     }
 
-    function persistExplicitTheme(themeName) {
-      const cleanTheme = themeName === "Light" ? "Light" : "Dark";
-      try {
-        localStorage.setItem(THEME_STORAGE_KEY, cleanTheme);
-        localStorage.setItem(THEME_EXPLICIT_KEY, "1");
-        sessionStorage.setItem(THEME_STORAGE_KEY, cleanTheme);
-        sessionStorage.setItem(THEME_EXPLICIT_KEY, "1");
-      } catch (_) {}
-      writeThemeCookie(cleanTheme, true);
-    }
-
-    function hasExplicitUserChoice() {
+    function hasExplicitOverride() {
       try {
         if (localStorage.getItem(THEME_EXPLICIT_KEY) === "1") return true;
         if (sessionStorage.getItem(THEME_EXPLICIT_KEY) === "1") return true;
@@ -1655,21 +1641,36 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       return readCookie(THEME_EXPLICIT_COOKIE) === "1";
     }
 
-    function getStoredThemeValue() {
+    function getExplicitTheme() {
       try {
         const l = localStorage.getItem(THEME_STORAGE_KEY);
-        if (l === "Light" || l === "Dark") return l;
+        if (localStorage.getItem(THEME_EXPLICIT_KEY) === "1" && (l === "Light" || l === "Dark")) return l;
         const s = sessionStorage.getItem(THEME_STORAGE_KEY);
-        if (s === "Light" || s === "Dark") return s;
+        if (sessionStorage.getItem(THEME_EXPLICIT_KEY) === "1" && (s === "Light" || s === "Dark")) return s;
       } catch (_) {}
-      const c = readCookie(THEME_COOKIE_NAME);
-      return (c === "Light" || c === "Dark") ? c : null;
+      if (readCookie(THEME_EXPLICIT_COOKIE) === "1") {
+        const c = readCookie(THEME_COOKIE_NAME);
+        if (c === "Light" || c === "Dark") return c;
+      }
+      return null;
+    }
+
+    function setExplicitTheme(themeName) {
+      const clean = themeName === "Light" ? "Light" : "Dark";
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, clean);
+        localStorage.setItem(THEME_EXPLICIT_KEY, "1");
+        sessionStorage.setItem(THEME_STORAGE_KEY, clean);
+        sessionStorage.setItem(THEME_EXPLICIT_KEY, "1");
+      } catch (_) {}
+      writeThemeCookie(clean, true);
     }
 
     function detectBrowserTheme() {
-      return (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches)
-        ? "Light"
-        : "Dark";
+      if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
+        return "Light";
+      }
+      return "Dark";
     }
 
     function applyThemeVisuals(themeName) {
@@ -1685,12 +1686,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       const params = new URLSearchParams(window.location.search);
       const urlTheme = params.get("theme");
       if (params.get("explicit") === "1" && (urlTheme === "Light" || urlTheme === "Dark")) {
-        persistExplicitTheme(urlTheme);
+        setExplicitTheme(urlTheme);
         return urlTheme;
       }
-      if (hasExplicitUserChoice()) {
-        const stored = getStoredThemeValue();
-        if (stored) return stored;
+      const explicitTheme = getExplicitTheme();
+      if (explicitTheme) {
+        return explicitTheme;
       }
       const browserTheme = detectBrowserTheme();
       writeThemeCookie(browserTheme, false);
@@ -1719,9 +1720,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     function hideOpeningScreen() {
-      if (INTRO_REDIRECT_TIMER) {
-        window.clearTimeout(INTRO_REDIRECT_TIMER);
-        INTRO_REDIRECT_TIMER = null;
+      if (INTRO_TIMER) {
+        window.clearTimeout(INTRO_TIMER);
+        INTRO_TIMER = null;
       }
       const screen = document.getElementById("openingVideoScreen");
       const vid = document.getElementById("openingVideo");
@@ -1737,12 +1738,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       }
     }
 
-    function hasIntroAlreadyPlayedInSession() {
-      try { return sessionStorage.getItem(INTRO_PLAYED_KEY) === "1"; } catch (_) { return false; }
+    function hasIntroDone() {
+      try { return sessionStorage.getItem(INTRO_DONE_KEY) === "1"; } catch (_) { return false; }
     }
 
-    function markIntroPlayedInSession() {
-      try { sessionStorage.setItem(INTRO_PLAYED_KEY, "1"); } catch (_) {}
+    function markIntroDone() {
+      try { sessionStorage.setItem(INTRO_DONE_KEY, "1"); } catch (_) {}
     }
 
     let ACTIVE_THEME = resolveActiveTheme();
@@ -1750,8 +1751,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
     const URL_PARAMS = new URLSearchParams(window.location.search);
     const CURRENT_PAGE = URL_PARAMS.get("page") || "Home";
-    const IS_INTERNAL_NAV = URL_PARAMS.get("nav") === "1";
-    const SHOULD_PLAY_FIRST_OPEN_VIDEO = !IS_INTERNAL_NAV && !hasIntroAlreadyPlayedInSession();
+    const IS_NAV = URL_PARAMS.get("nav") === "1";
+    const SHOULD_SHOW_INTRO = !IS_NAV && !hasIntroDone();
 
     const EARLY_SCREEN = document.getElementById("openingVideoScreen");
     const EARLY_VIDEO = document.getElementById("openingVideo");
@@ -1760,8 +1761,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       EARLY_SCREEN.classList.toggle("light-video-screen", isLight);
       EARLY_SCREEN.classList.toggle("dark-video-screen", !isLight);
     }
-    if (SHOULD_PLAY_FIRST_OPEN_VIDEO && EARLY_SCREEN && EARLY_VIDEO) {
-      markIntroPlayedInSession();
+    if (SHOULD_SHOW_INTRO && EARLY_SCREEN && EARLY_VIDEO) {
       EARLY_VIDEO.muted = true;
       EARLY_VIDEO.playsInline = true;
       EARLY_VIDEO.src = selectIntroVideoUrl(ACTIVE_THEME);
@@ -2101,7 +2101,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     let ACTIVE_GALLERY_INDEX = 0;
 
     function syncNavigationThemeLinks(activeTheme) {
-      const explicit = hasExplicitUserChoice();
+      const explicit = hasExplicitOverride();
       document.querySelectorAll(".page-tab-link[href]").forEach(function (link) {
         try {
           const parsed = new URL(link.href, window.location.origin);
@@ -2111,30 +2111,30 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       });
     }
 
-    (function setupIntroRedirectAfter10s() {
+    (function setupIntroHard10sOpenHome() {
       syncNavigationThemeLinks(ACTIVE_THEME);
-      if (!SHOULD_PLAY_FIRST_OPEN_VIDEO) {
+      if (!SHOULD_SHOW_INTRO) {
         hideOpeningScreen();
         return;
       }
 
       const vid = document.getElementById("openingVideo");
-      let redirected = false;
+      let opened = false;
 
-      function completeIntroAndRedirect() {
-        if (redirected) return;
-        redirected = true;
+      function openHomePageNow() {
+        if (opened) return;
+        opened = true;
+        markIntroDone();
         hideOpeningScreen();
-        const target = buildPageUrl(CURRENT_PAGE, ACTIVE_THEME, hasExplicitUserChoice(), true);
-        if (window.location.pathname + window.location.search !== target) {
-          window.location.replace(target);
+        const homeTarget = buildPageUrl("Home", ACTIVE_THEME, hasExplicitOverride(), true);
+        if (CURRENT_PAGE !== "Home" || URL_PARAMS.get("nav") !== "1") {
+          window.location.replace(homeTarget);
         }
       }
 
-      INTRO_REDIRECT_TIMER = window.setTimeout(completeIntroAndRedirect, INTRO_DURATION_MS);
+      INTRO_TIMER = window.setTimeout(openHomePageNow, INTRO_MAX_MS);
       if (vid) {
-        vid.addEventListener("ended", completeIntroAndRedirect, { once: true });
-        vid.addEventListener("error", completeIntroAndRedirect, { once: true });
+        vid.addEventListener("error", openHomePageNow, { once: true });
         vid.play().catch(function () {});
       }
     })();
@@ -2142,7 +2142,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     if (window.matchMedia) {
       const mq = window.matchMedia("(prefers-color-scheme: light)");
       const onBrowserThemeChange = function () {
-        if (hasExplicitUserChoice()) return;
+        if (hasExplicitOverride()) return;
         ACTIVE_THEME = detectBrowserTheme();
         applyThemeVisuals(ACTIVE_THEME);
         syncNavigationThemeLinks(ACTIVE_THEME);
@@ -2154,11 +2154,11 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
     function toggleTheme() {
       const next = document.body.classList.contains("light-theme") ? "Dark" : "Light";
-      persistExplicitTheme(next);
+      setExplicitTheme(next);
       ACTIVE_THEME = next;
       applyThemeVisuals(next);
       syncNavigationThemeLinks(next);
-      markIntroPlayedInSession();
+      markIntroDone();
       const target = buildPageUrl(CURRENT_PAGE, next, true, true);
       window.location.href = "/set-theme?theme=" + encodeURIComponent(next) + "&redirect=" + encodeURIComponent(target);
     }
@@ -2262,7 +2262,7 @@ def set_theme():
     theme = request.args.get("theme", "Dark")
     if theme not in ("Light", "Dark"):
         theme = "Dark"
-    target = request.args.get("redirect", "/?page=Home&explicit=1&nav=1")
+    target = request.args.get("redirect", "/?page=Home&theme=" + theme + "&explicit=1&nav=1")
     if not target.startswith("/"):
         target = "/"
     resp = make_response(redirect(target, code=302))
@@ -2293,9 +2293,6 @@ def home():
         theme_explicit = True
     elif query_theme in ("Light", "Dark"):
         theme = query_theme
-        theme_explicit = False
-    elif cookie_theme in ("Light", "Dark"):
-        theme = cookie_theme
         theme_explicit = False
     else:
         theme = "Dark"
