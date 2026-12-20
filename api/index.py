@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import io
 import json
 import mimetypes
@@ -36,6 +37,13 @@ PLANTATION_ZIP_FILENAME = "Plantation_events-20261220T094116Z-1-001.zip"
 GITHUB_RAW_BASE = "https://raw.githubusercontent.com/SristiSarkarMCKV/AAZ-WBSU/main"
 GITHUB_API_CONTENTS_BASE = "https://api.github.com/repos/SristiSarkarMCKV/AAZ-WBSU/contents"
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
+
+FOLDER_MAP = {
+    "bod": ("BOD", BOD_IMAGES_DIR),
+    "advisors": ("Special Advisors", ADVISORS_IMAGES_DIR),
+    "alumni": ("Distinguised alumni", DISTINGUISHED_ALUMNI_IMAGES_DIR),
+    "gallery": ("Photo Gallery", PHOTO_GALLERY_DIR),
+}
 
 # --- 2. WEBSITE DATA ---
 PAGES = ["Home", "Notices", "Alumni Corner", "Magazines & Gallery"]
@@ -191,17 +199,10 @@ PRESIDENT_MESSAGE = {
 }
 
 ALUMNI_DIRECTORY_ITEMS = [
-    {
-        "filename": "MSC_student_directory.pdf",
-        "label": "M.Sc. Student Directory",
-    },
-    {
-        "filename": "Phd_scholar_directory.pdf",
-        "label": "Ph.D. Scholar Directory",
-    },
+    {"filename": "MSC_student_directory.pdf", "label": "M.Sc. Student Directory"},
+    {"filename": "Phd_scholar_directory.pdf", "label": "Ph.D. Scholar Directory"},
 ]
 
-# Seeded notice list; any additional PDFs uploaded into `Notices/` are also picked up automatically.
 NOTICE_ITEMS: list[dict[str, str]] = [
     {
         "filename": "AAZ_BOD_1st_meeting_2026.pdf",
@@ -225,13 +226,28 @@ DEVELOPER_INFO = {
     "email": "emailsristisarkar@gmail.com",
 }
 
-_GALLERY_CACHE: list[tuple[str, str]] | None = None
-_PLANTATION_CACHE: list[tuple[str, str]] | None = None
-_LOGO_CACHE: str | None = None
-_PRESIDENT_PORTRAIT_CACHE: str | None = None
-_FOLDER_IMAGES_CACHE: dict[str, list[tuple[str, str]]] = {}
+# --- 3. CACHES ---
+_FOLDER_META_CACHE: dict[str, list[dict[str, str]]] = {}
+_ZIP_INDEX_CACHE: dict[str, list[dict[str, object]]] = {}
+_BYTES_CACHE: dict[str, tuple[bytes, str]] = {}
 _MAGAZINES_CACHE: list[dict[str, str]] | None = None
 _ALUMNI_DETAILS_CACHE: list[dict[str, str]] | None = None
+
+
+def _cache_binary_response(data: bytes, mime_type: str, max_age: int = 86400) -> Response:
+    etag = hashlib.md5(data).hexdigest()
+    if request.headers.get("If-None-Match") == etag:
+        return Response(status=304, headers={"ETag": etag, "Cache-Control": f"public, max-age={max_age}"})
+    return Response(
+        data,
+        status=200,
+        headers={
+            "Content-Type": mime_type,
+            "Cache-Control": f"public, max-age={max_age}, stale-while-revalidate=604800",
+            "ETag": etag,
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 def _normalize_role_spelling(role: str) -> str:
@@ -240,20 +256,17 @@ def _normalize_role_spelling(role: str) -> str:
 
 def _normalize_person_key(text: str) -> str:
     cleaned = re.sub(r"\b(dr|prof|mr|mrs|ms|smt|sri|shri)\b\.?", " ", text.lower())
-    cleaned = re.sub(r"[^a-z0-9]+", " ", cleaned).strip()
-    return cleaned
+    return re.sub(r"[^a-z0-9]+", " ", cleaned).strip()
 
 
 def _parse_bod_filename_metadata(stem: str) -> dict[str, str]:
     parts = [p.strip() for p in stem.split("_")]
-    name_clean = re.sub(r"\s+", " ", (parts[0] if len(parts) >= 1 else stem).replace("-", " ")).strip()
+    name_clean = re.sub(r"\s+", " ", (parts[0] if parts else stem).replace("-", " ")).strip()
     post_clean = _normalize_role_spelling(
         re.sub(r"\s+", " ", (parts[1] if len(parts) >= 2 else "").replace("-", " ")).strip()
     )
-
     email_clean = ""
     occupation_clean = ""
-
     if len(parts) >= 3:
         cand_email = parts[2].strip()
         if "@" in cand_email:
@@ -262,105 +275,139 @@ def _parse_bod_filename_metadata(stem: str) -> dict[str, str]:
                 occupation_clean = re.sub(r"\s+", " ", "_".join(parts[3:]).replace("-", " ")).strip()
         else:
             occupation_clean = re.sub(r"\s+", " ", "_".join(parts[2:]).replace("-", " ")).strip()
-
-    return {
-        "name": name_clean,
-        "post": post_clean,
-        "email": email_clean,
-        "occupation": occupation_clean,
-    }
+    return {"name": name_clean, "post": post_clean, "email": email_clean, "occupation": occupation_clean}
 
 
 def _parse_advisor_filename_metadata(stem: str) -> dict[str, str]:
     parts = [p.strip() for p in stem.split("_")]
-    name_clean = re.sub(r"\s+", " ", (parts[0] if len(parts) >= 1 else stem).replace("-", " ")).strip()
+    name_clean = re.sub(r"\s+", " ", (parts[0] if parts else stem).replace("-", " ")).strip()
     designation_clean = re.sub(r"\s+", " ", (parts[1] if len(parts) >= 2 else "").replace("-", " ")).strip()
     email_clean = ""
-
     if len(parts) >= 3:
         tail = " ".join(parts[2:]).strip()
         if "@" in tail:
             email_clean = re.sub(r"\s+", "", tail)
         elif not designation_clean:
             designation_clean = tail
-
-    return {
-        "name": name_clean,
-        "designation": designation_clean,
-        "email": email_clean,
-    }
+    return {"name": name_clean, "designation": designation_clean, "email": email_clean}
 
 
-def _list_folder_images(folder_name: str, local_dir: Path) -> list[tuple[str, str]]:
-    cache_key = folder_name
-    if cache_key in _FOLDER_IMAGES_CACHE:
-        return _FOLDER_IMAGES_CACHE[cache_key]
+def _fetch_bytes(local_path: Path, raw_url: str, timeout: int = 8) -> bytes | None:
+    cache_key = str(local_path)
+    if cache_key in _BYTES_CACHE:
+        return _BYTES_CACHE[cache_key][0]
+    if local_path.exists():
+        try:
+            data = local_path.read_bytes()
+            mime = mimetypes.guess_type(local_path.name)[0] or "application/octet-stream"
+            _BYTES_CACHE[cache_key] = (data, mime)
+            return data
+        except Exception:
+            pass
+    try:
+        req = urllib.request.Request(raw_url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = resp.read()
+            mime = mimetypes.guess_type(local_path.name)[0] or "application/octet-stream"
+            _BYTES_CACHE[cache_key] = (data, mime)
+            return data
+    except Exception:
+        return None
 
-    results: list[tuple[str, str]] = []
+
+def _list_folder_meta(folder_key: str) -> list[dict[str, str]]:
+    if folder_key in _FOLDER_META_CACHE:
+        return _FOLDER_META_CACHE[folder_key]
+
+    folder_name, local_dir = FOLDER_MAP[folder_key]
+    entries_out: list[dict[str, str]] = []
 
     if local_dir.exists() and local_dir.is_dir():
         for p in sorted(local_dir.iterdir(), key=lambda item: item.name.lower()):
             if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS:
-                mime_type, _ = mimetypes.guess_type(p.name)
-                if not mime_type:
-                    mime_type = "image/jpeg"
-                try:
-                    b64 = base64.b64encode(p.read_bytes()).decode("ascii")
-                    results.append((p.name, f"data:{mime_type};base64,{b64}"))
-                except Exception:
-                    continue
-
-    if not results:
+                entries_out.append({
+                    "filename": p.name,
+                    "url": f"/media/folder/{folder_key}/{urllib.parse.quote(p.name)}",
+                    "raw_url": f"{GITHUB_RAW_BASE}/Images/{urllib.parse.quote(folder_name)}/{urllib.parse.quote(p.name)}",
+                })
+    else:
         encoded_folder = urllib.parse.quote(folder_name, safe="")
         api_url = f"{GITHUB_API_CONTENTS_BASE}/Images/{encoded_folder}"
         try:
             req = urllib.request.Request(
                 api_url,
-                headers={
-                    "User-Agent": "Mozilla/5.0",
-                    "Accept": "application/vnd.github+json",
-                },
+                headers={"User-Agent": "Mozilla/5.0", "Accept": "application/vnd.github+json"},
             )
-            with urllib.request.urlopen(req, timeout=12) as resp:
+            with urllib.request.urlopen(req, timeout=6) as resp:
                 entries = json.loads(resp.read().decode("utf-8"))
                 if isinstance(entries, list):
                     for entry in sorted(entries, key=lambda e: str(e.get("name", "")).lower()):
                         if entry.get("type") != "file":
                             continue
                         fname = str(entry.get("name", "")).strip()
-                        if not fname:
-                            continue
-                        ext = Path(fname).suffix.lower()
-                        raw_url = entry.get("download_url") or (
-                            f"{GITHUB_RAW_BASE}/Images/{encoded_folder}/{urllib.parse.quote(fname, safe='')}"
-                        )
-                        if ext in IMAGE_EXTENSIONS or raw_url:
-                            results.append((fname, raw_url))
+                        if Path(fname).suffix.lower() in IMAGE_EXTENSIONS:
+                            raw_url = entry.get("download_url") or (
+                                f"{GITHUB_RAW_BASE}/Images/{encoded_folder}/{urllib.parse.quote(fname, safe='')}"
+                            )
+                            entries_out.append({
+                                "filename": fname,
+                                "url": f"/media/folder/{folder_key}/{urllib.parse.quote(fname)}",
+                                "raw_url": raw_url,
+                            })
         except Exception:
             pass
 
-    if results:
-        _FOLDER_IMAGES_CACHE[cache_key] = results
-    return results
+    _FOLDER_META_CACHE[folder_key] = entries_out
+    return entries_out
 
 
-def _match_bod_member(person_name: str, folder_images: list[tuple[str, str]], fallback_uri: str) -> dict[str, str]:
-    target_key = _normalize_person_key(person_name)
-    target_tokens = set(target_key.split())
+def _get_zip_entries(kind: str, zip_filenames: list[str]) -> list[dict[str, object]]:
+    if kind in _ZIP_INDEX_CACHE:
+        return _ZIP_INDEX_CACHE[kind]
 
-    best_uri = fallback_uri
-    best_meta = {"name": person_name, "post": "", "email": "", "occupation": ""}
-    best_score = 0
-
-    for fname, uri in folder_images:
-        stem = Path(fname).stem
-        meta = _parse_bod_filename_metadata(stem)
-        cand_key = _normalize_person_key(meta["name"])
-        cand_tokens = set(cand_key.split())
-
-        if not cand_key:
+    items: list[dict[str, object]] = []
+    for zname in zip_filenames:
+        local_candidate = IMAGES_DIR / zname
+        raw_url = f"{GITHUB_RAW_BASE}/Images/{urllib.parse.quote(zname)}"
+        zip_bytes = _fetch_bytes(local_candidate, raw_url, timeout=10)
+        if not zip_bytes:
+            continue
+        try:
+            with zipfile.ZipFile(io.BytesIO(zip_bytes), "r") as zf:
+                for member in sorted(zf.infolist(), key=lambda m: m.filename):
+                    if member.is_dir():
+                        continue
+                    clean_name = Path(member.filename).name
+                    ext = Path(clean_name).suffix.lower()
+                    if ext in IMAGE_EXTENSIONS and not clean_name.startswith("._"):
+                        mime_type = mimetypes.guess_type(clean_name)[0] or "image/jpeg"
+                        idx = len(items)
+                        items.append({
+                            "filename": clean_name,
+                            "mime": mime_type,
+                            "data": zf.read(member),
+                            "url": f"/media/zip/{kind}/{idx}",
+                        })
+        except Exception:
             continue
 
+    _ZIP_INDEX_CACHE[kind] = items
+    return items
+
+
+def _match_bod_member(person_name: str, folder_items: list[dict[str, str]], fallback_url: str) -> dict[str, str]:
+    target_key = _normalize_person_key(person_name)
+    target_tokens = set(target_key.split())
+    best_url = fallback_url
+    best_meta = {"post": "", "email": "", "occupation": ""}
+    best_score = 0
+
+    for item in folder_items:
+        meta = _parse_bod_filename_metadata(Path(item["filename"]).stem)
+        cand_key = _normalize_person_key(meta["name"])
+        if not cand_key:
+            continue
+        cand_tokens = set(cand_key.split())
         score = 0
         if cand_key == target_key:
             score = 100
@@ -372,42 +419,28 @@ def _match_bod_member(person_name: str, folder_images: list[tuple[str, str]], fa
                 score = 50 + overlap * 10
             elif overlap == 1 and len(target_tokens) == 1:
                 score = 40
-
         if score > best_score:
             best_score = score
-            best_uri = uri
+            best_url = item["url"]
             best_meta = meta
 
-    return {
-        "photo_uri": best_uri,
-        "post": best_meta["post"],
-        "email": best_meta["email"],
-        "occupation": best_meta["occupation"],
-    }
+    return {"photo_url": best_url, **best_meta}
 
 
-def _match_advisor_member(advisor: dict[str, str], folder_images: list[tuple[str, str]], fallback_uri: str) -> dict[str, str]:
+def _match_advisor_member(advisor: dict[str, str], folder_items: list[dict[str, str]], fallback_url: str) -> dict[str, str]:
     person_name = advisor["name"]
     target_key = _normalize_person_key(person_name)
     target_tokens = set(target_key.split())
-
-    best_uri = fallback_uri
-    best_meta = {
-        "name": person_name,
-        "designation": advisor.get("designation", ""),
-        "email": advisor.get("email", ""),
-    }
+    best_url = fallback_url
+    best_meta = {"name": person_name, "designation": advisor.get("designation", ""), "email": advisor.get("email", "")}
     best_score = 0
 
-    for fname, uri in folder_images:
-        stem = Path(fname).stem
-        meta = _parse_advisor_filename_metadata(stem)
+    for item in folder_items:
+        meta = _parse_advisor_filename_metadata(Path(item["filename"]).stem)
         cand_key = _normalize_person_key(meta["name"])
-        cand_tokens = set(cand_key.split())
-
         if not cand_key:
             continue
-
+        cand_tokens = set(cand_key.split())
         score = 0
         if cand_key == target_key:
             score = 100
@@ -419,14 +452,13 @@ def _match_advisor_member(advisor: dict[str, str], folder_images: list[tuple[str
                 score = 50 + overlap * 10
             elif overlap == 1 and len(target_tokens) == 1:
                 score = 40
-
         if score > best_score:
             best_score = score
-            best_uri = uri
+            best_url = item["url"]
             best_meta = meta
 
     return {
-        "photo_uri": best_uri,
+        "photo_url": best_url,
         "name": best_meta["name"] or person_name,
         "designation": best_meta["designation"] or advisor.get("designation", ""),
         "email": best_meta["email"] or advisor.get("email", ""),
@@ -434,80 +466,50 @@ def _match_advisor_member(advisor: dict[str, str], folder_images: list[tuple[str
 
 
 def get_distinguished_alumni() -> list[dict[str, str]]:
-    folder_images = _list_folder_images("Distinguised alumni", DISTINGUISHED_ALUMNI_IMAGES_DIR)
-    items: list[dict[str, str]] = []
-    for fname, uri in folder_images:
-        stem = Path(fname).stem
-        meta = _parse_advisor_filename_metadata(stem)
-        display_name = (meta["name"] or stem).rstrip(" ,-_").strip()
-        designation = (meta["designation"] or "").rstrip(" ,-_").strip()
-        items.append(
-            {
-                "name": display_name or fname,
-                "designation": designation,
-                "email": meta["email"],
-                "photo_uri": uri,
-            }
-        )
+    items = []
+    for entry in _list_folder_meta("alumni"):
+        meta = _parse_advisor_filename_metadata(Path(entry["filename"]).stem)
+        items.append({
+            "name": (meta["name"] or Path(entry["filename"]).stem).rstrip(" ,-_").strip(),
+            "designation": (meta["designation"] or "").rstrip(" ,-_").strip(),
+            "email": meta["email"],
+            "photo_url": entry["url"],
+        })
     return items
 
 
 def _is_mobile_user_agent(user_agent: str) -> bool:
     ua = (user_agent or "").lower()
-    mobile_tokens = (
-        "android",
-        "iphone",
-        "ipod",
-        "ipad",
-        "windows phone",
-        "mobile",
-        "opera mini",
-        "blackberry",
-    )
-    return any(token in ua for token in mobile_tokens)
+    return any(t in ua for t in ("android", "iphone", "ipod", "ipad", "windows phone", "mobile", "opera mini", "blackberry"))
 
 
 def _sanitize_ascii_filename(filename: str) -> str:
-    ascii_chars = [ch if ch.isalnum() or ch in ("-", "_", ".") else "_" for ch in filename]
-    cleaned = "".join(ascii_chars).strip("_")
-    if not cleaned.lower().endswith(".pdf"):
-        cleaned = f"{cleaned or 'document'}.pdf"
-    return cleaned
+    cleaned = "".join(ch if ch.isalnum() or ch in ("-", "_", ".") else "_" for ch in filename).strip("_")
+    return cleaned if cleaned.lower().endswith(".pdf") else f"{cleaned or 'document'}.pdf"
 
 
 def get_published_notices() -> list[dict[str, str]]:
-    discovered: list[dict[str, str]] = []
-    seen_filenames: set[str] = set()
-
+    discovered, seen = [], set()
     if NOTICES_DIR.exists() and NOTICES_DIR.is_dir():
-        for pdf_path in sorted(NOTICES_DIR.glob("*.pdf"), key=lambda p: p.name.lower()):
-            fname = pdf_path.name
-            if fname in seen_filenames:
-                continue
-            seen_filenames.add(fname)
-            discovered.append(
-                {
-                    "filename": fname,
-                    "ascii_name": _sanitize_ascii_filename(fname),
-                    "label": pdf_path.stem,
-                    "raw_url": f"{GITHUB_RAW_BASE}/Notices/{urllib.parse.quote(fname)}",
-                }
-            )
-
+        for p in sorted(NOTICES_DIR.glob("*.pdf"), key=lambda x: x.name.lower()):
+            if p.name not in seen:
+                seen.add(p.name)
+                discovered.append({
+                    "filename": p.name,
+                    "ascii_name": _sanitize_ascii_filename(p.name),
+                    "label": p.stem,
+                    "raw_url": f"{GITHUB_RAW_BASE}/Notices/{urllib.parse.quote(p.name)}",
+                })
     for item in NOTICE_ITEMS:
         fname = item.get("filename", "").strip()
-        if not fname or fname in seen_filenames:
-            continue
-        seen_filenames.add(fname)
-        discovered.append(
-            {
+        if fname and fname not in seen:
+            seen.add(fname)
+            discovered.append({
                 "filename": fname,
                 "ascii_name": item.get("ascii_name") or _sanitize_ascii_filename(fname),
                 "label": item.get("label") or Path(fname).stem,
                 "raw_url": item.get("raw_url") or f"{GITHUB_RAW_BASE}/Notices/{urllib.parse.quote(fname)}",
-            }
-        )
-
+            })
     return discovered
 
 
@@ -515,66 +517,26 @@ def get_alumni_directory_pdfs() -> list[dict[str, str]]:
     global _ALUMNI_DETAILS_CACHE
     if _ALUMNI_DETAILS_CACHE is not None:
         return _ALUMNI_DETAILS_CACHE
-
-    discovered: list[dict[str, str]] = []
-    seen_filenames: set[str] = set()
-
+    discovered, seen = [], set()
     if ALUMNI_DETAILS_DIR.exists() and ALUMNI_DETAILS_DIR.is_dir():
-        for pdf_path in sorted(ALUMNI_DETAILS_DIR.glob("*.pdf"), key=lambda p: p.name.lower()):
-            fname = pdf_path.name
-            if fname in seen_filenames:
-                continue
-            seen_filenames.add(fname)
-            discovered.append(
-                {
-                    "filename": fname,
-                    "ascii_name": _sanitize_ascii_filename(fname),
-                    "label": pdf_path.stem.replace("_", " "),
-                    "raw_url": f"{GITHUB_RAW_BASE}/Alumni%20details/{urllib.parse.quote(fname)}",
-                }
-            )
-
+        for p in sorted(ALUMNI_DETAILS_DIR.glob("*.pdf"), key=lambda x: x.name.lower()):
+            if p.name not in seen:
+                seen.add(p.name)
+                discovered.append({
+                    "filename": p.name,
+                    "ascii_name": _sanitize_ascii_filename(p.name),
+                    "label": p.stem.replace("_", " "),
+                    "raw_url": f"{GITHUB_RAW_BASE}/Alumni%20details/{urllib.parse.quote(p.name)}",
+                })
     for item in ALUMNI_DIRECTORY_ITEMS:
-        fname = item["filename"]
-        if fname in seen_filenames:
-            continue
-        seen_filenames.add(fname)
-        discovered.append(
-            {
-                "filename": fname,
-                "ascii_name": _sanitize_ascii_filename(fname),
+        if item["filename"] not in seen:
+            seen.add(item["filename"])
+            discovered.append({
+                "filename": item["filename"],
+                "ascii_name": _sanitize_ascii_filename(item["filename"]),
                 "label": item["label"],
-                "raw_url": f"{GITHUB_RAW_BASE}/Alumni%20details/{urllib.parse.quote(fname)}",
-            }
-        )
-
-    if not discovered:
-        api_url = f"{GITHUB_API_CONTENTS_BASE}/Alumni%20details"
-        try:
-            req = urllib.request.Request(api_url, headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(req, timeout=12) as resp:
-                entries = json.loads(resp.read().decode("utf-8"))
-                if isinstance(entries, list):
-                    for entry in sorted(entries, key=lambda e: str(e.get("name", "")).lower()):
-                        fname = entry.get("name", "")
-                        if entry.get("type") == "file" and fname.lower().endswith(".pdf"):
-                            if fname in seen_filenames:
-                                continue
-                            seen_filenames.add(fname)
-                            raw_url = entry.get("download_url") or (
-                                f"{GITHUB_RAW_BASE}/Alumni%20details/{urllib.parse.quote(fname)}"
-                            )
-                            discovered.append(
-                                {
-                                    "filename": fname,
-                                    "ascii_name": _sanitize_ascii_filename(fname),
-                                    "label": Path(fname).stem.replace("_", " "),
-                                    "raw_url": raw_url,
-                                }
-                            )
-        except Exception:
-            pass
-
+                "raw_url": f"{GITHUB_RAW_BASE}/Alumni%20details/{urllib.parse.quote(item['filename'])}",
+            })
     if discovered:
         _ALUMNI_DETAILS_CACHE = discovered
     return discovered
@@ -584,152 +546,49 @@ def get_published_magazines() -> list[dict[str, str]]:
     global _MAGAZINES_CACHE
     if _MAGAZINES_CACHE is not None:
         return _MAGAZINES_CACHE
-
-    discovered: list[dict[str, str]] = []
-    seen_filenames: set[str] = set()
-
+    discovered, seen = [], set()
     if MAGAZINES_DIR.exists() and MAGAZINES_DIR.is_dir():
-        for pdf_path in sorted(MAGAZINES_DIR.glob("*.pdf"), key=lambda p: p.name.lower()):
-            fname = pdf_path.name
-            if fname in seen_filenames:
-                continue
-            seen_filenames.add(fname)
-            discovered.append(
-                {
-                    "filename": fname,
-                    "ascii_name": _sanitize_ascii_filename(fname),
-                    "label": pdf_path.stem,
-                    "raw_url": f"{GITHUB_RAW_BASE}/Magazines/{urllib.parse.quote(fname)}",
-                }
-            )
-
+        for p in sorted(MAGAZINES_DIR.glob("*.pdf"), key=lambda x: x.name.lower()):
+            if p.name not in seen:
+                seen.add(p.name)
+                discovered.append({
+                    "filename": p.name,
+                    "ascii_name": _sanitize_ascii_filename(p.name),
+                    "label": p.stem,
+                    "raw_url": f"{GITHUB_RAW_BASE}/Magazines/{urllib.parse.quote(p.name)}",
+                })
     if not discovered:
-        api_url = f"{GITHUB_API_CONTENTS_BASE}/Magazines"
         try:
-            req = urllib.request.Request(api_url, headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(req, timeout=12) as resp:
+            req = urllib.request.Request(f"{GITHUB_API_CONTENTS_BASE}/Magazines", headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=6) as resp:
                 entries = json.loads(resp.read().decode("utf-8"))
                 if isinstance(entries, list):
-                    for entry in sorted(entries, key=lambda e: str(e.get("name", "")).lower()):
-                        fname = entry.get("name", "")
-                        if entry.get("type") == "file" and fname.lower().endswith(".pdf"):
-                            if fname in seen_filenames:
-                                continue
-                            seen_filenames.add(fname)
-                            raw_url = entry.get("download_url") or (
-                                f"{GITHUB_RAW_BASE}/Magazines/{urllib.parse.quote(fname)}"
-                            )
-                            discovered.append(
-                                {
-                                    "filename": fname,
-                                    "ascii_name": _sanitize_ascii_filename(fname),
-                                    "label": Path(fname).stem,
-                                    "raw_url": raw_url,
-                                }
-                            )
+                    for e in sorted(entries, key=lambda x: str(x.get("name", "")).lower()):
+                        fname = e.get("name", "")
+                        if e.get("type") == "file" and fname.lower().endswith(".pdf") and fname not in seen:
+                            seen.add(fname)
+                            discovered.append({
+                                "filename": fname,
+                                "ascii_name": _sanitize_ascii_filename(fname),
+                                "label": Path(fname).stem,
+                                "raw_url": e.get("download_url") or f"{GITHUB_RAW_BASE}/Magazines/{urllib.parse.quote(fname)}",
+                            })
         except Exception:
             pass
-
     if discovered:
         _MAGAZINES_CACHE = discovered
     return discovered
 
 
-def _fetch_bytes(local_path: Path, raw_url: str) -> bytes | None:
-    if local_path.exists():
-        try:
-            return local_path.read_bytes()
-        except Exception:
-            pass
-    try:
-        req = urllib.request.Request(raw_url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            return resp.read()
-    except Exception:
-        return None
-
-
-def get_transparent_logo_uri() -> str:
-    global _LOGO_CACHE
-    if _LOGO_CACHE is None:
-        logo_path = IMAGES_DIR / "Logo transparent.png"
-        raw_url = f"{GITHUB_RAW_BASE}/Images/{urllib.parse.quote('Logo transparent.png')}"
-        data = _fetch_bytes(logo_path, raw_url)
-        if data:
-            b64 = base64.b64encode(data).decode("ascii")
-            _LOGO_CACHE = f"data:image/png;base64,{b64}"
-        else:
-            _LOGO_CACHE = raw_url
-    return _LOGO_CACHE
-
-
-def get_president_portrait_uri(fallback_uri: str) -> str:
-    global _PRESIDENT_PORTRAIT_CACHE
-    if _PRESIDENT_PORTRAIT_CACHE is None:
-        local_path = BOD_IMAGES_DIR / PRESIDENT_PORTRAIT_FILENAME
-        raw_url = f"{GITHUB_RAW_BASE}/Images/BOD/{urllib.parse.quote(PRESIDENT_PORTRAIT_FILENAME)}"
-        data = _fetch_bytes(local_path, raw_url)
-        if data:
-            mime_type, _ = mimetypes.guess_type(PRESIDENT_PORTRAIT_FILENAME)
-            if not mime_type:
-                mime_type = "image/jpeg"
-            b64 = base64.b64encode(data).decode("ascii")
-            _PRESIDENT_PORTRAIT_CACHE = f"data:{mime_type};base64,{b64}"
-        else:
-            _PRESIDENT_PORTRAIT_CACHE = fallback_uri or raw_url
-    return _PRESIDENT_PORTRAIT_CACHE
-
-
-def load_zip_items(zip_filenames: list[str], seconds_per_image: float = 4.0) -> tuple[list[tuple[str, str]], float]:
-    items: list[tuple[str, str]] = []
-    for zname in zip_filenames:
-        local_candidate = IMAGES_DIR / zname
-        raw_url = f"{GITHUB_RAW_BASE}/Images/{urllib.parse.quote(zname)}"
-        zip_bytes = _fetch_bytes(local_candidate, raw_url)
-        if not zip_bytes:
-            continue
-
-        with zipfile.ZipFile(io.BytesIO(zip_bytes), "r") as zf:
-            for member in sorted(zf.infolist(), key=lambda m: m.filename):
-                if member.is_dir():
-                    continue
-                ext = Path(member.filename).suffix.lower()
-                clean_name = Path(member.filename).name
-                if ext in IMAGE_EXTENSIONS and not clean_name.startswith("._"):
-                    mime_type, _ = mimetypes.guess_type(clean_name)
-                    if not mime_type:
-                        mime_type = "image/jpeg"
-                    raw_img = zf.read(member)
-                    b64 = base64.b64encode(raw_img).decode("ascii")
-                    items.append((f"data:{mime_type};base64,{b64}", clean_name))
-
-    duration = max(len(items) * seconds_per_image, 16.0)
-    return items, duration
-
-
-def load_zip_gallery_items(seconds_per_image: float = 4.0) -> tuple[list[tuple[str, str]], float]:
-    global _GALLERY_CACHE
-    if _GALLERY_CACHE is None:
-        _GALLERY_CACHE, _ = load_zip_items(ZIP_FILENAMES, seconds_per_image=seconds_per_image)
-
-    duration = max(len(_GALLERY_CACHE) * seconds_per_image, 16.0)
-    return _GALLERY_CACHE, duration
-
-
-def load_plantation_items() -> list[tuple[str, str]]:
-    global _PLANTATION_CACHE
-    if _PLANTATION_CACHE is None:
-        _PLANTATION_CACHE, _ = load_zip_items([PLANTATION_ZIP_FILENAME], seconds_per_image=4.0)
-    return _PLANTATION_CACHE
-
-
 def get_natures_bliss_items() -> list[dict[str, str]]:
-    folder_images = _list_folder_images("Photo Gallery", PHOTO_GALLERY_DIR)
-    items: list[dict[str, str]] = []
-    for fname, uri in folder_images:
-        label = re.sub(r"\s+", " ", Path(fname).stem.replace("_", " ").replace("-", " ")).strip() or fname
-        items.append({"uri": uri, "filename": fname, "label": label})
-    return items
+    return [
+        {
+            "uri": entry["url"],
+            "filename": entry["filename"],
+            "label": re.sub(r"\s+", " ", Path(entry["filename"]).stem.replace("_", " ").replace("-", " ")).strip() or entry["filename"],
+        }
+        for entry in _list_folder_meta("gallery")
+    ]
 
 
 HTML_TEMPLATE = """<!DOCTYPE html>
@@ -743,9 +602,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
   <style>
-    /* Default: Dark Theme */
     :root {
       color-scheme: dark;
       --bg-gradient: linear-gradient(160deg, #051121 0%, #091d36 52%, #051224 100%);
@@ -755,7 +613,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --subheading-color: #ffd180;
       --accent: #58b4ff;
       --accent-soft: rgba(88, 180, 255, 0.16);
-      --nav-bg: rgba(7, 21, 41, 0.94);
+      --nav-bg: rgba(7, 21, 41, 0.97);
       --nav-border: rgba(124, 196, 250, 0.25);
       --theme-btn-bg: #dff0ff;
       --theme-btn-text: #071e38;
@@ -767,13 +625,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --bottom-bar-text: #eaf5ff;
       --dev-bar-bg: #000307;
       --dev-bar-text: #d6ecff;
-      --logo-filter: drop-shadow(0 0 14px rgba(154, 214, 255, 0.55)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.65));
+      --logo-filter: drop-shadow(0 0 12px rgba(154, 214, 255, 0.5));
       --scrollbar-track: #07172b;
       --scrollbar-thumb: #d62828;
       --scrollbar-thumb-hover: #ef233c;
     }
 
-    /* Light Theme */
     body.light-theme {
       color-scheme: light;
       --bg-gradient: linear-gradient(160deg, #cce6ff 0%, #e5f2ff 52%, #d2e9ff 100%);
@@ -783,7 +640,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --subheading-color: #8b3a12;
       --accent: #1261b5;
       --accent-soft: rgba(18, 97, 181, 0.12);
-      --nav-bg: rgba(226, 241, 255, 0.95);
+      --nav-bg: rgba(226, 241, 255, 0.98);
       --nav-border: rgba(18, 97, 181, 0.25);
       --theme-btn-bg: #081c36;
       --theme-btn-text: #eef6ff;
@@ -795,28 +652,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --bottom-bar-text: #f4faff;
       --dev-bar-bg: #2c5582;
       --dev-bar-text: #e6f3ff;
-      --logo-filter: drop-shadow(0 4px 12px rgba(6, 37, 71, 0.35)) contrast(1.08);
+      --logo-filter: drop-shadow(0 4px 10px rgba(6, 37, 71, 0.3));
       --scrollbar-track: #d9ecff;
       --scrollbar-thumb: #d62828;
       --scrollbar-thumb-hover: #b81d1d;
     }
 
     * { box-sizing: border-box; }
-
-    html {
-      min-height: 100%;
-      scrollbar-width: thin;
-      scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
-    }
-
-    html::-webkit-scrollbar { width: 12px; }
-    html::-webkit-scrollbar-track { background: var(--scrollbar-track); }
-    html::-webkit-scrollbar-thumb {
-      background: var(--scrollbar-thumb);
-      border-radius: 999px;
-      border: 2px solid var(--scrollbar-track);
-    }
-    html::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
 
     html, body {
       margin: 0;
@@ -829,59 +671,25 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       color: var(--text-main);
       font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       text-align: center;
-      transition: background 0.25s ease, color 0.25s ease;
+      scrollbar-width: thin;
+      scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
     }
 
     .opening-video-screen {
       position: fixed;
       inset: 0;
       width: 100vw;
-      height: 100vh;
       height: 100dvh;
       z-index: 20000;
-      background-color: #A6D5F6;
-      background-image: radial-gradient(circle at 50% 45%, #BFE4FB 0%, #A6D5F6 58%, #9BCBF0 100%);
+      background: #A6D5F6;
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 0;
       overflow: hidden;
-      opacity: 1;
-      transition: opacity 0.25s ease;
     }
-
-    .opening-video-screen.dark-video-screen {
-      background-color: #0A2D6E;
-      background-image: radial-gradient(circle at 50% 45%, #0D3682 0%, #0A2D6E 58%, #072357 100%);
-    }
-
-    .opening-video-screen.light-video-screen {
-      background-color: #A6D5F6;
-      background-image: radial-gradient(circle at 50% 45%, #BFE4FB 0%, #A6D5F6 58%, #9BCBF0 100%);
-    }
-
-    .opening-video-screen.hidden {
-      display: none !important;
-      visibility: hidden !important;
-      opacity: 0;
-      pointer-events: none !important;
-    }
-
-    .opening-video-screen video {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-      mix-blend-mode: normal;
-      -webkit-mask-image:
-        linear-gradient(to right, rgba(0, 0, 0, 0) 0%, #000 8%, #000 92%, rgba(0, 0, 0, 0) 100%),
-        linear-gradient(to bottom, rgba(0, 0, 0, 0) 0%, #000 10%, #000 90%, rgba(0, 0, 0, 0) 100%);
-      -webkit-mask-composite: source-in;
-      mask-image:
-        linear-gradient(to right, rgba(0, 0, 0, 0) 0%, #000 8%, #000 92%, rgba(0, 0, 0, 0) 100%),
-        linear-gradient(to bottom, rgba(0, 0, 0, 0) 0%, #000 10%, #000 90%, rgba(0, 0, 0, 0) 100%);
-      mask-composite: intersect;
-    }
+    .opening-video-screen.dark-video-screen { background: #0A2D6E; }
+    .opening-video-screen.hidden { display: none !important; pointer-events: none !important; }
+    .opening-video-screen video { width: 100%; height: 100%; object-fit: cover; display: block; }
 
     .top-nav-bar {
       position: sticky;
@@ -894,19 +702,11 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       align-items: center;
       justify-content: space-between;
       gap: 14px;
-      backdrop-filter: blur(8px);
+      contain: layout style;
     }
 
     .nav-spacer { flex: 1; }
-
-    .page-tabs {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: center;
-      gap: 14px;
-    }
-
+    .page-tabs { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px; }
     .page-tab-link {
       text-decoration: none;
       color: var(--text-main);
@@ -914,24 +714,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       font-family: "Cormorant Garamond", Georgia, serif;
       font-weight: 700;
       font-size: 1.12rem;
-      letter-spacing: 0.02em;
-      transition: color 0.2s ease;
     }
-
-    .page-tab-link:hover { color: var(--heading-color); }
     .page-tab-link.active {
       color: var(--heading-color);
       text-decoration: underline;
       text-underline-offset: 6px;
       text-decoration-thickness: 2.5px;
     }
-
-    .extreme-right-theme {
-      flex: 1;
-      display: flex;
-      justify-content: flex-end;
-    }
-
+    .extreme-right-theme { flex: 1; display: flex; justify-content: flex-end; }
     .theme-opposite-btn {
       background-color: var(--theme-btn-bg);
       color: var(--theme-btn-text);
@@ -941,656 +731,108 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       font-family: "Cinzel", Georgia, serif;
       font-size: 0.85rem;
       font-weight: 800;
-      letter-spacing: 0.04em;
       cursor: pointer;
-      line-height: 1;
-      transition: transform 0.15s ease, opacity 0.2s ease;
     }
 
-    .theme-opposite-btn:hover {
-      transform: translateY(-1px);
-      opacity: 0.92;
+    .container { flex: 1 0 auto; width: 100%; max-width: 1120px; margin: 0 auto; padding: 44px 22px 48px 22px; }
+    .logo-fixed-stage { padding: 6px 12px; margin: 0 auto 14px auto; display: flex; justify-content: center; }
+    .top-logo-img { height: 156px; width: auto; max-width: 420px; filter: var(--logo-filter); object-fit: contain; }
+
+    .hero-header { margin: 0 auto 64px auto; max-width: 980px; }
+    .hero-title-line { font-family: "Cinzel", Georgia, serif; color: var(--heading-color); font-size: 1.95rem; font-weight: 800; margin: 8px 0 6px 0; }
+    .hero-reg { font-family: "Cormorant Garamond", Georgia, serif; color: var(--subheading-color); font-size: 1.2rem; font-weight: 700; font-style: italic; margin: 10px 0 4px 0; }
+    .hero-loc { color: var(--text-muted); font-size: 0.98rem; margin: 0; }
+
+    .section-header { font-family: "Cinzel", Georgia, serif; color: var(--heading-color); font-size: 1.58rem; font-weight: 700; margin: 72px 0 24px 0; }
+    .pillar-heading { font-family: "Cormorant Garamond", Georgia, serif; color: var(--subheading-color); font-size: 1.34rem; font-weight: 700; margin: 34px 0 10px 0; }
+    .body-copy { max-width: 900px; margin: 0 auto 22px auto; color: var(--text-main); font-size: 1rem; line-height: 1.8; }
+    .muted-copy { max-width: 900px; margin: 0 auto 22px auto; color: var(--text-muted); font-size: 0.96rem; line-height: 1.72; }
+
+    @keyframes scrollMarquee {
+      0% { transform: translate3d(0, 0, 0); }
+      100% { transform: translate3d(-50%, 0, 0); }
     }
 
-    .container {
-      flex: 1 0 auto;
-      width: 100%;
-      max-width: 1120px;
-      margin: 0 auto;
-      padding: 44px 22px 48px 22px;
-      text-align: center;
-    }
-
-    @keyframes scrollAcrossScreen {
-      0% { transform: translateX(0%); }
-      100% { transform: translateX(-50%); }
-    }
-
-    .logo-fixed-stage {
-      background: transparent;
-      border: none;
-      box-shadow: none;
-      padding: 6px 12px;
-      margin: 0 auto 14px auto;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .top-logo-img {
-      height: 156px;
-      width: auto;
-      max-width: 420px;
-      background: transparent !important;
-      border: none !important;
-      box-shadow: none !important;
-      mix-blend-mode: normal !important;
-      filter: var(--logo-filter);
-      object-fit: contain;
-      display: block;
-      animation: none !important;
-      transform: none !important;
-    }
-
-    .hero-header {
-      margin: 0 auto 68px auto;
-      max-width: 980px;
-      text-align: center;
-      background: transparent;
-    }
-
-    .hero-title-line {
-      font-family: "Cinzel", Georgia, serif;
-      color: var(--heading-color);
-      font-size: 1.95rem;
-      font-weight: 800;
-      margin: 8px 0 6px 0;
-      line-height: 1.25;
-      letter-spacing: 0.04em;
-    }
-
-    .hero-reg {
-      font-family: "Cormorant Garamond", Georgia, serif;
-      color: var(--subheading-color);
-      font-size: 1.2rem;
-      font-weight: 700;
-      font-style: italic;
-      margin: 10px 0 4px 0;
-    }
-
-    .hero-loc {
-      color: var(--text-muted);
-      font-size: 0.98rem;
-      margin: 0;
-    }
-
-    .section-header {
-      font-family: "Cinzel", Georgia, serif;
-      color: var(--heading-color);
-      font-size: 1.58rem;
-      font-weight: 700;
-      margin: 84px 0 26px 0;
-      letter-spacing: 0.04em;
-      text-align: center;
-    }
-
-    .section-header:first-child { margin-top: 24px; }
-
-    .pillar-heading {
-      font-family: "Cormorant Garamond", Georgia, serif;
-      color: var(--subheading-color);
-      font-size: 1.34rem;
-      font-weight: 700;
-      margin: 38px 0 10px 0;
-      text-align: center;
-    }
-
-    .body-copy {
-      max-width: 900px;
-      margin: 0 auto 24px auto;
-      color: var(--text-main);
-      font-size: 1rem;
-      line-height: 1.8;
-      text-align: center;
-    }
-
-    .muted-copy {
-      max-width: 900px;
-      margin: 0 auto 24px auto;
-      color: var(--text-muted);
-      font-size: 0.96rem;
-      line-height: 1.72;
-      text-align: center;
-    }
-
-    .auto-scroll-wrapper {
-      width: 100%;
-      overflow: hidden;
-      padding: 14px 0;
-      margin: 0 auto 56px auto;
-    }
-
+    .auto-scroll-wrapper { width: 100%; overflow: hidden; padding: 14px 0; margin: 0 auto 52px auto; contain: layout paint; }
     .auto-scroll-track {
       display: flex;
       align-items: center;
       width: max-content;
       gap: 18px;
-      animation-name: scrollAcrossScreen;
-      animation-timing-function: linear;
-      animation-iteration-count: infinite;
+      will-change: transform;
+      animation: scrollMarquee var(--marquee-duration, 60s) linear infinite;
     }
-
     .auto-scroll-wrapper:hover .auto-scroll-track { animation-play-state: paused; }
+    .scroll-slide-card { flex: 0 0 auto; height: 220px; min-width: 150px; max-width: 420px; display: flex; align-items: center; justify-content: center; }
+    .scroll-slide-card img { max-height: 100%; max-width: 100%; object-fit: contain; border-radius: 10px; }
 
-    .scroll-slide-card {
-      flex: 0 0 auto;
-      height: 220px;
-      min-width: 150px;
-      max-width: 420px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
+    .notices-page-list { max-width: 820px; margin: 0 auto 64px auto; display: flex; flex-direction: column; gap: 14px; }
+    .notices-empty-box { max-width: 820px; margin: 0 auto 64px auto; border-radius: 12px; border: 2px solid var(--subheading-color); background: #fff; color: #09223b; padding: 18px 22px; }
+    .notice-page-row { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; border-radius: 12px; border: 1px solid var(--nav-border); background: var(--accent-soft); text-decoration: none; color: var(--text-main); font-weight: 600; }
+    .notice-pdf-badge { font-size: 0.78rem; font-family: "Cinzel", Georgia, serif; color: var(--subheading-color); }
 
-    .scroll-slide-card img {
-      max-height: 100%;
-      max-width: 100%;
-      width: auto;
-      height: auto;
-      object-fit: contain;
-      display: block;
-      border-radius: 10px;
-    }
+    .committee-stack { max-width: 800px; margin: 0 auto 68px auto; display: flex; flex-direction: column; gap: 24px; }
+    .committee-row { display: flex; align-items: center; gap: 24px; padding: 18px 20px; border-radius: 14px; border: 1px solid var(--nav-border); background: var(--accent-soft); text-align: left; content-visibility: auto; contain-intrinsic-size: auto 154px; }
+    .committee-frame { width: 116px; height: 116px; border-radius: 12px; overflow: hidden; background: var(--accent-soft); flex: 0 0 116px; }
+    .committee-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .committee-text { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+    .committee-role { font-family: "Cinzel", Georgia, serif; color: var(--subheading-color); font-size: 0.88rem; font-weight: 700; text-transform: uppercase; }
+    .committee-name { font-family: "Cormorant Garamond", Georgia, serif; color: var(--heading-color); font-size: 1.48rem; font-weight: 700; margin: 0; }
+    .committee-occupation { color: var(--text-main); font-size: 0.96rem; margin: 0; }
+    .committee-email { color: var(--accent); font-size: 0.9rem; font-weight: 600; text-decoration: none; word-break: break-word; }
 
-    .notices-page-list {
-      max-width: 820px;
-      margin: 0 auto 64px auto;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
+    .president-card { max-width: 920px; margin: 0 auto 68px auto; padding: 28px 26px; border-radius: 16px; border: 1px solid var(--nav-border); background: var(--accent-soft); display: flex; align-items: flex-start; gap: 28px; text-align: left; }
+    .president-portrait { flex: 0 0 144px; width: 144px; height: 144px; border-radius: 14px; overflow: hidden; border: 2px solid var(--subheading-color); }
+    .president-portrait img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .president-designation { font-family: "Cormorant Garamond", Georgia, serif; color: var(--subheading-color); font-size: 1.18rem; font-weight: 700; font-style: italic; margin: 0 0 4px 0; }
+    .president-message-text p { margin: 0 0 14px 0; color: var(--text-main); font-size: 0.98rem; line-height: 1.8; }
 
-    .notices-empty-box {
-      max-width: 820px;
-      margin: 0 auto 64px auto;
-      border-radius: 12px;
-      border: 2px solid var(--subheading-color);
-      background-color: #ffffff;
-      color: #09223b;
-      padding: 18px 22px;
-      font-size: 0.98rem;
-      line-height: 1.65;
-      text-align: center;
-    }
+    .magazine-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 36px; margin: 28px auto 68px auto; }
+    .magazine-open-link { display: flex; flex-direction: column; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
+    .magazine-first-page-box { width: 100%; max-width: 310px; height: 390px; border-radius: 10px; overflow: hidden; border: 1px solid var(--nav-border); background: var(--accent-soft); display: flex; align-items: center; justify-content: center; position: relative; }
+    .magazine-first-page-box canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .magazine-fallback-label { font-family: "Cinzel", Georgia, serif; font-size: 0.85rem; font-weight: 700; color: var(--heading-color); padding: 16px; }
 
-    .notice-page-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 14px 20px;
-      border-radius: 12px;
-      border: 1px solid var(--nav-border);
-      background: var(--accent-soft);
-      text-decoration: none;
-      color: var(--text-main);
-      font-weight: 600;
-      font-size: 1.02rem;
-      transition: color 0.2s ease, transform 0.15s ease;
-    }
+    .gallery-expand-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 28px; margin: 28px auto 68px auto; content-visibility: auto; contain-intrinsic-size: auto 240px; }
+    .gallery-expand-btn { border: none; background: transparent; padding: 6px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 10px; border-radius: 10px; }
+    .gallery-expand-thumb { width: 100%; height: 185px; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 10px; background: var(--accent-soft); }
+    .gallery-expand-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+    .gallery-caption { font-size: 0.9rem; font-weight: 600; color: var(--text-main); }
 
-    .notice-page-row:hover {
-      color: var(--heading-color);
-      transform: translateY(-2px);
-    }
-
-    .notice-pdf-badge {
-      margin-left: 10px;
-      font-size: 0.78rem;
-      font-family: "Cinzel", Georgia, serif;
-      color: var(--subheading-color);
-    }
-
-    .committee-stack {
-      max-width: 800px;
-      margin: 0 auto 72px auto;
-      display: flex;
-      flex-direction: column;
-      gap: 28px;
-    }
-
-    .committee-row {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 24px;
-      padding: 18px 20px;
-      border-radius: 14px;
-      border: 1px solid var(--nav-border);
-      background: var(--accent-soft);
-      text-align: left;
-    }
-
-    .committee-media {
-      flex: 0 0 116px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-    }
-
-    .committee-frame {
-      width: 116px;
-      height: 116px;
-      border-radius: 12px;
-      overflow: hidden;
-      background: var(--accent-soft);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .committee-frame img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-    }
-
-    .committee-text {
-      flex: 1;
-      text-align: left;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      gap: 4px;
-    }
-
-    .committee-role {
-      font-family: "Cinzel", Georgia, serif;
-      color: var(--subheading-color);
-      font-size: 0.88rem;
-      font-weight: 700;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
-      display: block;
-    }
-
-    .committee-name {
-      font-family: "Cormorant Garamond", Georgia, serif;
-      color: var(--heading-color);
-      font-size: 1.48rem;
-      font-weight: 700;
-      margin: 0;
-    }
-
-    .committee-occupation {
-      color: var(--text-main);
-      font-size: 0.96rem;
-      font-weight: 500;
-      margin: 0;
-    }
-
-    .committee-email {
-      color: var(--accent);
-      font-size: 0.9rem;
-      font-weight: 600;
-      text-decoration: none;
-      word-break: break-word;
-    }
-
-    .committee-email:hover { text-decoration: underline; }
-
-    .president-card {
-      max-width: 920px;
-      margin: 0 auto 72px auto;
-      padding: 28px 26px;
-      border-radius: 16px;
-      border: 1px solid var(--nav-border);
-      background: var(--accent-soft);
-      display: flex;
-      align-items: flex-start;
-      gap: 28px;
-      text-align: left;
-    }
-
-    .president-portrait {
-      flex: 0 0 144px;
-      width: 144px;
-      height: 144px;
-      border-radius: 14px;
-      overflow: hidden;
-      border: 2px solid var(--subheading-color);
-      background: var(--accent-soft);
-    }
-
-    .president-portrait img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-    }
-
-    .president-body { flex: 1; text-align: left; }
-
-    .president-designation {
-      font-family: "Cormorant Garamond", Georgia, serif;
-      color: var(--subheading-color);
-      font-size: 1.18rem;
-      font-weight: 700;
-      font-style: italic;
-      margin: 0 0 4px 0;
-    }
-
-    .president-message-text p {
-      margin: 0 0 14px 0;
-      color: var(--text-main);
-      font-size: 0.98rem;
-      line-height: 1.8;
-    }
-
-    .president-message-text p:last-child { margin-bottom: 0; }
-
-    .magazine-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 36px;
-      margin: 28px auto 72px auto;
-    }
-
-    .magazine-open-link {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 12px;
-      text-decoration: none;
-      color: inherit;
-    }
-
-    .magazine-first-page-box {
-      width: 100%;
-      max-width: 310px;
-      height: 390px;
-      border-radius: 10px;
-      overflow: hidden;
-      border: 1px solid var(--nav-border);
-      background: var(--accent-soft);
-      position: relative;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: transform 0.2s ease, box-shadow 0.2s ease;
-    }
-
-    .magazine-open-link:hover .magazine-first-page-box {
-      transform: translateY(-4px);
-      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
-    }
-
-    .magazine-first-page-box canvas {
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-      display: block;
-    }
-
-    .magazine-fallback-label {
-      font-family: "Cinzel", Georgia, serif;
-      font-size: 0.85rem;
-      font-weight: 700;
-      color: var(--heading-color);
-      padding: 16px;
-    }
-
-    .gallery-expand-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 32px;
-      margin: 28px auto 72px auto;
-    }
-
-    .gallery-expand-btn {
-      border: none;
-      background: transparent;
-      padding: 6px;
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      border-radius: 10px;
-      transition: transform 0.2s ease;
-    }
-
-    .gallery-expand-btn:hover { transform: scale(1.03); }
-
-    .gallery-expand-thumb {
-      width: 100%;
-      height: 185px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      overflow: hidden;
-      border-radius: 10px;
-      background: var(--accent-soft);
-    }
-
-    .gallery-expand-thumb img {
-      max-width: 100%;
-      max-height: 100%;
-      object-fit: contain;
-      display: block;
-      user-select: none;
-      -webkit-user-drag: none;
-    }
-
-    .gallery-caption {
-      font-size: 0.9rem;
-      font-weight: 600;
-      color: var(--text-main);
-      word-break: break-word;
-      text-align: center;
-    }
-
-    .fullscreen-modal {
-      display: none;
-      position: fixed;
-      inset: 0;
-      z-index: 15000;
-      background: rgba(0, 0, 0, 0.92);
-      align-items: center;
-      justify-content: center;
-      flex-direction: column;
-      gap: 14px;
-      padding: 24px 76px;
-    }
-
+    .fullscreen-modal { display: none; position: fixed; inset: 0; z-index: 15000; background: rgba(0, 0, 0, 0.92); align-items: center; justify-content: center; flex-direction: column; gap: 14px; padding: 24px 76px; }
     .fullscreen-modal.open { display: flex; }
-
-    .fullscreen-modal img {
-      max-width: 90vw;
-      max-height: 82vh;
-      object-fit: contain;
-      border-radius: 8px;
-      user-select: none;
-      -webkit-user-drag: none;
-    }
-
-    .fullscreen-caption {
-      color: #eef6ff;
-      font-size: 0.98rem;
-      font-weight: 600;
-      text-align: center;
-      max-width: 85vw;
-    }
-
-    .modal-nav-btn {
-      position: fixed;
-      top: 50%;
-      transform: translateY(-50%);
-      background: rgba(255, 255, 255, 0.16);
-      color: #ffffff;
-      border: 1px solid rgba(255, 255, 255, 0.35);
-      border-radius: 10px;
-      width: 48px;
-      height: 58px;
-      font-size: 1.7rem;
-      font-weight: 700;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: background 0.18s ease;
-    }
-
-    .modal-nav-btn:hover { background: rgba(255, 255, 255, 0.28); }
+    .fullscreen-modal img { max-width: 90vw; max-height: 82vh; object-fit: contain; border-radius: 8px; }
+    .fullscreen-caption { color: #eef6ff; font-size: 0.98rem; font-weight: 600; }
+    .modal-nav-btn { position: fixed; top: 50%; transform: translateY(-50%); background: rgba(255, 255, 255, 0.16); color: #fff; border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 10px; width: 48px; height: 58px; font-size: 1.7rem; cursor: pointer; }
     .modal-nav-btn.prev { left: 18px; }
     .modal-nav-btn.next { right: 18px; }
+    .close-modal-btn { position: fixed; top: 18px; right: 22px; background: rgba(255, 255, 255, 0.16); color: #fff; border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 8px; padding: 8px 14px; font-size: 1.1rem; cursor: pointer; }
 
-    .close-modal-btn {
-      position: fixed;
-      top: 18px;
-      right: 22px;
-      background: rgba(255, 255, 255, 0.16);
-      color: #ffffff;
-      border: 1px solid rgba(255, 255, 255, 0.35);
-      border-radius: 8px;
-      padding: 8px 14px;
-      font-size: 1.1rem;
-      font-weight: 700;
-      cursor: pointer;
-    }
-
-    .contact-us-band {
-      width: 100%;
-      background: var(--contact-bg);
-      border-top: 2px solid var(--contact-border);
-      padding: 52px 20px 60px 20px;
-      margin-top: 84px;
-      text-align: center;
-    }
-
+    .contact-us-band { width: 100%; background: var(--contact-bg); border-top: 2px solid var(--contact-border); padding: 52px 20px 60px 20px; margin-top: 72px; }
     .contact-us-inner { max-width: 1040px; margin: 0 auto; }
+    .contact-us-title { font-family: "Cinzel", Georgia, serif; color: var(--contact-heading); font-size: 1.58rem; font-weight: 800; margin: 0 0 28px 0; }
+    .contact-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 28px; }
+    .contact-col-label { font-family: "Cormorant Garamond", Georgia, serif; color: var(--contact-heading); font-size: 1.2rem; font-weight: 700; display: block; margin-bottom: 6px; }
+    .social-links-row { margin-top: 32px; display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; }
+    .social-link-btn { display: inline-flex; align-items: center; gap: 10px; padding: 10px 18px; border-radius: 10px; border: 1px solid var(--contact-border); background: rgba(255, 255, 255, 0.08); color: var(--contact-heading); text-decoration: none; font-weight: 700; }
+    .social-icon { width: 20px; height: 20px; }
 
-    .contact-us-title {
-      font-family: "Cinzel", Georgia, serif;
-      color: var(--contact-heading);
-      font-size: 1.58rem;
-      font-weight: 800;
-      margin: 0 0 28px 0;
-      letter-spacing: 0.04em;
-    }
-
-    .contact-columns {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-      gap: 28px;
-      text-align: center;
-    }
-
-    .contact-col-label {
-      font-family: "Cormorant Garamond", Georgia, serif;
-      color: var(--contact-heading);
-      font-size: 1.2rem;
-      font-weight: 700;
-      display: block;
-      margin-bottom: 6px;
-    }
-
-    .social-links-row {
-      margin-top: 32px;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: center;
-      gap: 16px;
-    }
-
-    .social-link-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      padding: 10px 18px;
-      border-radius: 10px;
-      border: 1px solid var(--contact-border);
-      background: rgba(255, 255, 255, 0.08);
-      color: var(--contact-heading);
-      text-decoration: none;
-      font-weight: 700;
-      font-size: 0.96rem;
-      transition: transform 0.15s ease, background 0.2s ease;
-    }
-
-    .social-link-btn:hover {
-      transform: translateY(-2px);
-      background: rgba(255, 255, 255, 0.16);
-    }
-
-    .social-icon { width: 20px; height: 20px; flex: 0 0 20px; display: block; }
-
-    .site-footer-stack {
-      margin-top: auto;
-      width: 100%;
-      flex-shrink: 0;
-    }
-
-    .copyright-bar {
-      width: 100%;
-      background: var(--bottom-bar-bg);
-      color: var(--bottom-bar-text);
-      padding: 8px 14px;
-      font-size: 0.78rem;
-      letter-spacing: 0.03em;
-      text-align: center;
-    }
-
-    .developer-bar {
-      width: 100%;
-      background: var(--dev-bar-bg);
-      color: var(--dev-bar-text);
-      padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)) 16px;
-      font-size: 0.78rem;
-      letter-spacing: 0.03em;
-      text-align: center;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-    }
-
-    .developer-icon {
-      width: 15px;
-      height: 15px;
-      flex: 0 0 15px;
-      display: inline-block;
-      vertical-align: middle;
-    }
-
-    .developer-credit-link {
-      color: var(--dev-bar-text);
-      text-decoration: none;
-      font-weight: 600;
-    }
-
-    .developer-credit-link:hover { text-decoration: underline; }
+    .site-footer-stack { margin-top: auto; width: 100%; }
+    .copyright-bar { width: 100%; background: var(--bottom-bar-bg); color: var(--bottom-bar-text); padding: 8px 14px; font-size: 0.78rem; }
+    .developer-bar { width: 100%; background: var(--dev-bar-bg); color: var(--dev-bar-text); padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)) 16px; font-size: 0.78rem; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+    .developer-icon { width: 15px; height: 15px; }
+    .developer-credit-link { color: var(--dev-bar-text); text-decoration: none; font-weight: 600; }
 
     @media (max-width: 650px) {
       .nav-spacer { display: none; }
-      .top-nav-bar { justify-content: space-between; }
-      .committee-row, .president-card {
-        flex-direction: column;
-        align-items: center;
-        text-align: center;
-      }
-      .committee-text, .president-body { text-align: center; }
+      .committee-row, .president-card { flex-direction: column; align-items: center; text-align: center; }
       .fullscreen-modal { padding: 20px 56px; }
-      .modal-nav-btn { width: 40px; height: 48px; font-size: 1.4rem; }
     }
   </style>
 </head>
 <body class="{{ 'light-theme' if theme == 'Light' else '' }}">
   <div id="openingVideoScreen" class="opening-video-screen hidden" aria-hidden="true" onclick="dismissIntroImmediately()">
-    <video id="openingVideo" autoplay muted playsinline preload="auto"></video>
+    <video id="openingVideo" autoplay muted playsinline preload="none"></video>
   </div>
 
   <script>
@@ -1605,22 +847,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       desktop: { Dark: "{{ dark_video_url }}", Light: "{{ light_video_url }}" },
       mobile: { Dark: "{{ dark_mobile_video_url }}", Light: "{{ light_mobile_video_url }}" }
     };
-
     const SERVER_IS_MOBILE = {{ 'true' if is_mobile_ua else 'false' }};
     let INTRO_TIMER = null;
     let INTRO_COMPLETED = false;
-
-    function readCookie(name) {
-      const prefix = name + "=";
-      const parts = (document.cookie || "").split(";");
-      for (let i = 0; i < parts.length; i++) {
-        const part = parts[i].trim();
-        if (part.indexOf(prefix) === 0) {
-          return decodeURIComponent(part.substring(prefix.length));
-        }
-      }
-      return null;
-    }
 
     function writeThemeCookie(themeName, explicitFlag) {
       try {
@@ -1634,17 +863,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     function hasExplicitOverride() {
       const params = new URLSearchParams(window.location.search);
       if (params.get("explicit") === "1") return true;
-      try {
-        if (sessionStorage.getItem(THEME_EXPLICIT_KEY) === "1") return true;
-      } catch (_) {}
-      return false;
+      try { return sessionStorage.getItem(THEME_EXPLICIT_KEY) === "1"; } catch (_) { return false; }
     }
 
     function setExplicitTheme(themeName) {
       const clean = themeName === "Light" ? "Light" : "Dark";
       try {
         localStorage.setItem(THEME_STORAGE_KEY, clean);
-        localStorage.setItem(THEME_EXPLICIT_KEY, "1");
         sessionStorage.setItem(THEME_STORAGE_KEY, clean);
         sessionStorage.setItem(THEME_EXPLICIT_KEY, "1");
       } catch (_) {}
@@ -1662,9 +887,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       const isLight = themeName === "Light";
       document.body.classList.toggle("light-theme", isLight);
       const colorMeta = document.getElementById("themeColorMeta");
-      if (colorMeta) {
-        colorMeta.setAttribute("content", isLight ? "#e5f2ff" : "#091d36");
-      }
+      if (colorMeta) colorMeta.setAttribute("content", isLight ? "#e5f2ff" : "#091d36");
       const screen = document.getElementById("openingVideoScreen");
       if (screen) {
         screen.classList.toggle("light-video-screen", isLight);
@@ -1676,19 +899,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       const params = new URLSearchParams(window.location.search);
       const urlTheme = params.get("theme");
       const isExplicitClick = params.get("explicit") === "1" && (urlTheme === "Light" || urlTheme === "Dark");
-
       if (isExplicitClick) {
         setExplicitTheme(urlTheme);
         return urlTheme;
       }
-
-      // Clear any leftover explicit flag from prior sessions so browser theme is respected
-      try {
-        localStorage.removeItem(THEME_EXPLICIT_KEY);
-        sessionStorage.removeItem(THEME_EXPLICIT_KEY);
-      } catch (_) {}
+      try { localStorage.removeItem(THEME_EXPLICIT_KEY); sessionStorage.removeItem(THEME_EXPLICIT_KEY); } catch (_) {}
       document.cookie = `${THEME_EXPLICIT_COOKIE}=0; path=/; max-age=0; SameSite=Lax`;
-
       const browserTheme = detectBrowserTheme();
       writeThemeCookie(browserTheme, false);
       return browserTheme;
@@ -1697,8 +913,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     function isMobileDevice() {
       const ua = navigator.userAgent || "";
       const uaMobile = /Android|iPhone|iPod|iPad|Windows Phone|Mobile|BlackBerry|Opera Mini/i.test(ua);
-      const narrowScreen = window.matchMedia ? window.matchMedia("(max-width: 768px)").matches : (window.innerWidth || 0) <= 768;
-      return Boolean(uaMobile || narrowScreen || SERVER_IS_MOBILE);
+      const narrow = window.matchMedia ? window.matchMedia("(max-width: 768px)").matches : (window.innerWidth || 0) <= 768;
+      return Boolean(uaMobile || narrow || SERVER_IS_MOBILE);
     }
 
     function selectIntroVideoUrl(themeName) {
@@ -1716,36 +932,17 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     function hideOpeningScreen() {
-      if (INTRO_TIMER) {
-        window.clearTimeout(INTRO_TIMER);
-        INTRO_TIMER = null;
-      }
+      if (INTRO_TIMER) { window.clearTimeout(INTRO_TIMER); INTRO_TIMER = null; }
       const screen = document.getElementById("openingVideoScreen");
       const vid = document.getElementById("openingVideo");
-      if (vid) {
-        try { vid.pause(); vid.removeAttribute("src"); vid.load(); } catch (_) {}
-      }
-      if (screen) {
-        screen.classList.add("hidden");
-        screen.style.display = "none";
-        screen.style.visibility = "hidden";
-        screen.style.pointerEvents = "none";
-        screen.setAttribute("aria-hidden", "true");
-      }
+      if (vid) { try { vid.pause(); vid.removeAttribute("src"); vid.load(); } catch (_) {} }
+      if (screen) { screen.classList.add("hidden"); screen.setAttribute("aria-hidden", "true"); }
     }
 
     function dismissIntroImmediately() {
       INTRO_COMPLETED = true;
-      markIntroDone();
-      hideOpeningScreen();
-    }
-
-    function hasIntroDone() {
-      try { return sessionStorage.getItem(INTRO_DONE_KEY) === "1"; } catch (_) { return false; }
-    }
-
-    function markIntroDone() {
       try { sessionStorage.setItem(INTRO_DONE_KEY, "1"); } catch (_) {}
+      hideOpeningScreen();
     }
 
     let ACTIVE_THEME = resolveActiveTheme();
@@ -1754,19 +951,17 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     const URL_PARAMS = new URLSearchParams(window.location.search);
     const CURRENT_PAGE = URL_PARAMS.get("page") || "Home";
     const IS_NAV = URL_PARAMS.get("nav") === "1";
-    const SHOULD_SHOW_INTRO = !IS_NAV && !hasIntroDone() && CURRENT_PAGE === "Home";
+    const INTRO_DONE = (function () { try { return sessionStorage.getItem(INTRO_DONE_KEY) === "1"; } catch (_) { return false; } })();
+    const SHOULD_SHOW_INTRO = !IS_NAV && !INTRO_DONE && CURRENT_PAGE === "Home";
 
     const EARLY_SCREEN = document.getElementById("openingVideoScreen");
     const EARLY_VIDEO = document.getElementById("openingVideo");
     if (SHOULD_SHOW_INTRO && EARLY_SCREEN && EARLY_VIDEO) {
       EARLY_VIDEO.muted = true;
       EARLY_VIDEO.playsInline = true;
+      EARLY_VIDEO.preload = "auto";
       EARLY_VIDEO.src = selectIntroVideoUrl(ACTIVE_THEME);
-      EARLY_VIDEO.load();
       EARLY_SCREEN.classList.remove("hidden");
-      EARLY_SCREEN.style.display = "flex";
-      EARLY_SCREEN.style.visibility = "visible";
-      EARLY_SCREEN.style.pointerEvents = "auto";
       EARLY_SCREEN.setAttribute("aria-hidden", "false");
     } else {
       hideOpeningScreen();
@@ -1777,21 +972,18 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     <div class="nav-spacer"></div>
     <div class="page-tabs">
       {% for p in pages %}
-        <a class="page-tab-link {{ 'active' if p == page else '' }}"
-           href="/?page={{ p | urlencode }}&nav=1">{{ p }}</a>
+        <a class="page-tab-link {{ 'active' if p == page else '' }}" href="/?page={{ p | urlencode }}&nav=1">{{ p }}</a>
       {% endfor %}
     </div>
     <div class="extreme-right-theme">
-      <button type="button"
-              class="theme-opposite-btn"
-              onclick="toggleTheme()">Theme</button>
+      <button type="button" class="theme-opposite-btn" onclick="toggleTheme()">Theme</button>
     </div>
   </nav>
 
   <div class="container">
     <header class="hero-header">
       <div class="logo-fixed-stage">
-        <img src="{{ logo_uri }}" alt="AAZ Logo" class="top-logo-img" />
+        <img src="{{ logo_url }}" alt="AAZ Logo" class="top-logo-img" decoding="async" />
       </div>
       {% if page == "Home" %}
         <h1 class="hero-title-line">{{ org_title_line_1 }}</h1>
@@ -1802,12 +994,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     </header>
 
     {% if page == "Home" %}
-      {% if gallery_items %}
+      {% if events_js_items %}
       <div class="auto-scroll-wrapper" aria-label="Auto-scrolling gallery from ZIP archives">
-        <div class="auto-scroll-track" style="animation-duration: {{ gallery_duration }}s;">
-          {% for uri, _ in gallery_items + gallery_items %}
+        <div class="auto-scroll-track" style="--marquee-duration: {{ gallery_duration }}s;">
+          {% for item in events_js_items + events_js_items %}
             <div class="scroll-slide-card">
-              <img src="{{ uri }}" alt="" />
+              <img src="{{ item.uri }}" alt="" loading="lazy" decoding="async" />
             </div>
           {% endfor %}
         </div>
@@ -1828,20 +1020,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       <div class="committee-stack">
         {% for member in committee %}
           <div class="committee-row">
-            <div class="committee-media">
-              <div class="committee-frame">
-                <img src="{{ member.photo_uri }}" alt="{{ member.name }}" />
-              </div>
+            <div class="committee-frame">
+              <img src="{{ member.photo_url }}" alt="{{ member.name }}" loading="lazy" decoding="async" />
             </div>
             <div class="committee-text">
               <span class="committee-role">{{ member.display_role }}</span>
               <h3 class="committee-name">{{ member.name }}</h3>
-              {% if member.occupation %}
-                <p class="committee-occupation">{{ member.occupation }}</p>
-              {% endif %}
-              {% if member.email %}
-                <a class="committee-email" href="mailto:{{ member.email }}">{{ member.email }}</a>
-              {% endif %}
+              {% if member.occupation %}<p class="committee-occupation">{{ member.occupation }}</p>{% endif %}
+              {% if member.email %}<a class="committee-email" href="mailto:{{ member.email }}">{{ member.email }}</a>{% endif %}
             </div>
           </div>
         {% endfor %}
@@ -1851,19 +1037,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       <div class="committee-stack">
         {% for advisor in special_advisors %}
           <div class="committee-row">
-            <div class="committee-media">
-              <div class="committee-frame">
-                <img src="{{ advisor.photo_uri }}" alt="{{ advisor.name }}" />
-              </div>
+            <div class="committee-frame">
+              <img src="{{ advisor.photo_url }}" alt="{{ advisor.name }}" loading="lazy" decoding="async" />
             </div>
             <div class="committee-text">
               <h3 class="committee-name">{{ advisor.name }}</h3>
-              {% if advisor.designation %}
-                <p class="committee-occupation">{{ advisor.designation }}</p>
-              {% endif %}
-              {% if advisor.email %}
-                <a class="committee-email" href="mailto:{{ advisor.email }}">{{ advisor.email }}</a>
-              {% endif %}
+              {% if advisor.designation %}<p class="committee-occupation">{{ advisor.designation }}</p>{% endif %}
+              {% if advisor.email %}<a class="committee-email" href="mailto:{{ advisor.email }}">{{ advisor.email }}</a>{% endif %}
             </div>
           </div>
         {% endfor %}
@@ -1872,16 +1052,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       <h2 class="section-header">{{ president_message.heading }}</h2>
       <div class="president-card">
         <div class="president-portrait">
-          <img src="{{ president_message.photo_uri }}" alt="{{ president_message.lookup_name }}" />
+          <img src="{{ president_message.photo_url }}" alt="{{ president_message.lookup_name }}" loading="lazy" decoding="async" />
         </div>
         <div class="president-body">
-          {% for line in president_message.designations %}
-            <p class="president-designation">{{ line }}</p>
-          {% endfor %}
+          {% for line in president_message.designations %}<p class="president-designation">{{ line }}</p>{% endfor %}
           <div class="president-message-text" style="margin-top: 14px;">
-            {% for para in president_message.paragraphs %}
-              <p>{{ para }}</p>
-            {% endfor %}
+            {% for para in president_message.paragraphs %}<p>{{ para }}</p>{% endfor %}
           </div>
         </div>
       </div>
@@ -1891,10 +1067,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       {% if notices %}
         <div class="notices-page-list">
           {% for notice in notices %}
-            <a class="notice-page-row"
-               href="{{ notice.open_url }}"
-               target="_blank"
-               rel="noopener noreferrer">
+            <a class="notice-page-row" href="{{ notice.open_url }}" target="_blank" rel="noopener noreferrer">
               <span>{{ notice.label }}</span>
               <span class="notice-pdf-badge">[PDF]</span>
             </a>
@@ -1910,19 +1083,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         <div class="committee-stack">
           {% for alum in distinguished_alumni %}
             <div class="committee-row">
-              <div class="committee-media">
-                <div class="committee-frame">
-                  <img src="{{ alum.photo_uri }}" alt="{{ alum.name }}" />
-                </div>
+              <div class="committee-frame">
+                <img src="{{ alum.photo_url }}" alt="{{ alum.name }}" loading="lazy" decoding="async" />
               </div>
               <div class="committee-text">
                 <h3 class="committee-name">{{ alum.name }}</h3>
-                {% if alum.designation %}
-                  <p class="committee-occupation">{{ alum.designation }}</p>
-                {% endif %}
-                {% if alum.email %}
-                  <a class="committee-email" href="mailto:{{ alum.email }}">{{ alum.email }}</a>
-                {% endif %}
+                {% if alum.designation %}<p class="committee-occupation">{{ alum.designation }}</p>{% endif %}
+                {% if alum.email %}<a class="committee-email" href="mailto:{{ alum.email }}">{{ alum.email }}</a>{% endif %}
               </div>
             </div>
           {% endfor %}
@@ -1935,10 +1102,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       {% if alumni_directory %}
         <div class="notices-page-list">
           {% for doc in alumni_directory %}
-            <a class="notice-page-row"
-               href="{{ doc.open_url }}"
-               target="_blank"
-               rel="noopener noreferrer">
+            <a class="notice-page-row" href="{{ doc.open_url }}" target="_blank" rel="noopener noreferrer">
               <span>{{ doc.label }}</span>
               <span class="notice-pdf-badge">[PDF]</span>
             </a>
@@ -1953,11 +1117,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       {% if magazines %}
         <div class="magazine-grid">
           {% for mag in magazines %}
-            <a class="magazine-open-link"
-               href="{{ mag.open_url }}"
-               target="_blank"
-               rel="noopener noreferrer"
-               data-pdf-url="{{ mag.open_url }}">
+            <a class="magazine-open-link" href="{{ mag.open_url }}" target="_blank" rel="noopener noreferrer" data-pdf-url="{{ mag.open_url }}">
               <div class="magazine-first-page-box">
                 <canvas class="pdf-first-page-canvas"></canvas>
                 <span class="magazine-fallback-label">{{ mag.label }}</span>
@@ -1972,67 +1132,52 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
       <h2 class="section-header">Field &amp; Nature Frames</h2>
       {% if natures_bliss_items %}
-        <div class="gallery-expand-grid" data-gallery-group="natures_bliss">
+        <div class="gallery-expand-grid">
           {% for item in natures_bliss_items %}
-            <button type="button"
-                    class="gallery-expand-btn"
-                    onclick="openFullscreenImage('natures_bliss', {{ loop.index0 }})"
-                    title="Click to expand fullscreen">
+            <button type="button" class="gallery-expand-btn" onclick="openFullscreenImage('natures_bliss', {{ loop.index0 }})">
               <div class="gallery-expand-thumb">
-                <img src="{{ item.uri }}" alt="{{ item.label }}" oncontextmenu="return false;" />
+                <img src="{{ item.uri }}" alt="{{ item.label }}" loading="lazy" decoding="async" />
               </div>
               <span class="gallery-caption">{{ item.label }}</span>
             </button>
           {% endfor %}
         </div>
-      {% else %}
-        <p class="muted-copy">No images found in <code>Images/Photo Gallery/</code> yet.</p>
       {% endif %}
 
       <h2 class="section-header">Events</h2>
-      {% if gallery_items %}
-        <div class="gallery-expand-grid" data-gallery-group="events">
-          {% for uri, _ in gallery_items %}
-            <button type="button"
-                    class="gallery-expand-btn"
-                    onclick="openFullscreenImage('events', {{ loop.index0 }})"
-                    title="Click to expand fullscreen">
+      {% if events_js_items %}
+        <div class="gallery-expand-grid">
+          {% for item in events_js_items %}
+            <button type="button" class="gallery-expand-btn" onclick="openFullscreenImage('events', {{ loop.index0 }})">
               <div class="gallery-expand-thumb">
-                <img src="{{ uri }}" alt="" oncontextmenu="return false;" />
+                <img src="{{ item.uri }}" alt="" loading="lazy" decoding="async" />
               </div>
             </button>
           {% endfor %}
         </div>
-      {% else %}
-        <p class="muted-copy">No event images found in ZIP archives yet.</p>
       {% endif %}
 
       <h2 class="section-header">Verdant Legacy</h2>
-      {% if plantation_items %}
-        <div class="gallery-expand-grid" data-gallery-group="plantation">
-          {% for uri, _ in plantation_items %}
-            <button type="button"
-                    class="gallery-expand-btn"
-                    onclick="openFullscreenImage('plantation', {{ loop.index0 }})"
-                    title="Click to expand fullscreen">
+      {% if plantation_js_items %}
+        <div class="gallery-expand-grid">
+          {% for item in plantation_js_items %}
+            <button type="button" class="gallery-expand-btn" onclick="openFullscreenImage('plantation', {{ loop.index0 }})">
               <div class="gallery-expand-thumb">
-                <img src="{{ uri }}" alt="" oncontextmenu="return false;" />
+                <img src="{{ item.uri }}" alt="" loading="lazy" decoding="async" />
               </div>
             </button>
           {% endfor %}
         </div>
-      {% else %}
-        <p class="muted-copy">No plantation drive images found in ZIP archive yet.</p>
       {% endif %}
     {% endif %}
   </div>
 
   <div id="fullscreenModal" class="fullscreen-modal" onclick="closeFullscreenImage(event)">
-    <button type="button" class="close-modal-btn" onclick="hideModal()" aria-label="Close fullscreen view">✕</button>
-    <button type="button" class="modal-nav-btn prev" onclick="stepFullscreenImage(-1)" aria-label="Previous image">‹</button>
-    <img id="fullscreenModalImg" src="" alt="Expanded view" oncontextmenu="return false;" />
+    <button type="button" class="close-modal-btn" onclick="hideModal()">✕</button>
+    <button type="button" class="modal-nav-btn prev" onclick="stepFullscreenImage(-1)">‹</button>
+    <img id="fullscreenModalImg" src="" alt="Expanded view" decoding="async" />
     <div id="fullscreenModalCaption" class="fullscreen-caption"></div>
-    <button type="button" class="modal-nav-btn next" onclick="stepFullscreenImage(1)" aria-label="Next image">›</button>
+    <button type="button" class="modal-nav-btn next" onclick="stepFullscreenImage(1)">›</button>
   </div>
 
   {% if page == "Home" %}
@@ -2040,51 +1185,22 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     <div class="contact-us-inner">
       <h2 class="contact-us-title">Contact Us</h2>
       <div class="contact-columns">
-        <div>
-          <span class="contact-col-label">{{ org_title_full }}</span>
-          <p class="muted-copy">{{ org_reg }}</p>
-        </div>
-        <div>
-          <span class="contact-col-label">Address</span>
-          <p class="muted-copy">{{ contact.address }}</p>
-        </div>
-        <div>
-          <span class="contact-col-label">Contact</span>
-          <p class="muted-copy">Email: <a class="committee-email" href="mailto:{{ contact.email }}">{{ contact.email }}</a></p>
-        </div>
+        <div><span class="contact-col-label">{{ org_title_full }}</span><p class="muted-copy">{{ org_reg }}</p></div>
+        <div><span class="contact-col-label">Address</span><p class="muted-copy">{{ contact.address }}</p></div>
+        <div><span class="contact-col-label">Contact</span><p class="muted-copy">Email: <a class="committee-email" href="mailto:{{ contact.email }}">{{ contact.email }}</a></p></div>
       </div>
-      <div class="social-links-row" aria-label="Social Media and Feedback Links">
-        <a class="social-link-btn" href="{{ contact.facebook_url }}" target="_blank" rel="noopener noreferrer">
-          <svg class="social-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M22 12a10 10 0 1 0-11.56 9.88v-6.99H7.9V12h2.54V9.8c0-2.5 1.49-3.89 3.78-3.89 1.1 0 2.24.2 2.24.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56V12h2.78l-.44 2.89h-2.34v6.99A10 10 0 0 0 22 12Z"/>
-          </svg>
-          <span>Facebook</span>
-        </a>
-        <a class="social-link-btn" href="{{ contact.youtube_url }}" target="_blank" rel="noopener noreferrer">
-          <svg class="social-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M23.5 6.2a3 3 0 0 0-2.1-2.12C19.54 3.56 12 3.56 12 3.56s-7.54 0-9.4.52A3 3 0 0 0 .5 6.2 31.4 31.4 0 0 0 0 12a31.4 31.4 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.12c1.86.52 9.4.52 9.4.52s7.54 0 9.4-.52a3 3 0 0 0 2.1-2.12A31.4 31.4 0 0 0 24 12a31.4 31.4 0 0 0-.5-5.8ZM9.6 15.57V8.43L15.82 12 9.6 15.57Z"/>
-          </svg>
-          <span>YouTube</span>
-        </a>
-        <a class="social-link-btn" href="{{ contact.feedback_url }}" target="_blank" rel="noopener noreferrer">
-          <span aria-hidden="true">✉️</span>
-          <span>Feedback Form</span>
-        </a>
+      <div class="social-links-row">
+        <a class="social-link-btn" href="{{ contact.facebook_url }}" target="_blank" rel="noopener noreferrer"><span>Facebook</span></a>
+        <a class="social-link-btn" href="{{ contact.youtube_url }}" target="_blank" rel="noopener noreferrer"><span>YouTube</span></a>
+        <a class="social-link-btn" href="{{ contact.feedback_url }}" target="_blank" rel="noopener noreferrer"><span>✉️ Feedback Form</span></a>
       </div>
     </div>
   </section>
   {% endif %}
 
   <div class="site-footer-stack">
-    <footer class="copyright-bar">
-      &copy; AAZWBSU, Barasat, West Bengal
-    </footer>
-
-    <div class="developer-bar" aria-label="Developer Details">
-      <svg class="developer-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-        <polyline points="16 18 22 12 16 6"></polyline>
-        <polyline points="8 6 2 12 8 18"></polyline>
-      </svg>
+    <footer class="copyright-bar">&copy; AAZWBSU, Barasat, West Bengal</footer>
+    <div class="developer-bar">
       <span>{{ developer.tagline }}</span>
       <strong>{{ developer.name }}</strong>
       <span>•</span>
@@ -2112,46 +1228,35 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       });
     }
 
-    (function setupIntroHard10sOpenHome() {
+    (function setupIntro() {
       syncNavigationThemeLinks(ACTIVE_THEME);
-      if (!SHOULD_SHOW_INTRO) {
-        hideOpeningScreen();
-        return;
-      }
-
+      if (!SHOULD_SHOW_INTRO) { hideOpeningScreen(); return; }
       const vid = document.getElementById("openingVideo");
-
-      function completeIntro() {
+      const done = function () {
         if (INTRO_COMPLETED) return;
         INTRO_COMPLETED = true;
-        markIntroDone();
+        try { sessionStorage.setItem(INTRO_DONE_KEY, "1"); } catch (_) {}
         hideOpeningScreen();
-      }
-
-      INTRO_TIMER = window.setTimeout(completeIntro, INTRO_MAX_MS);
+      };
+      INTRO_TIMER = window.setTimeout(done, INTRO_MAX_MS);
       if (vid) {
-        vid.addEventListener("ended", completeIntro, { once: true });
-        vid.addEventListener("error", completeIntro, { once: true });
-        vid.addEventListener("stalled", function () {
-          window.setTimeout(completeIntro, 2000);
-        }, { once: true });
-        vid.play().catch(function () {
-          completeIntro();
-        });
+        vid.addEventListener("ended", done, { once: true });
+        vid.addEventListener("error", done, { once: true });
+        vid.play().catch(done);
       }
     })();
 
     if (window.matchMedia) {
       const mq = window.matchMedia("(prefers-color-scheme: dark)");
-      const onBrowserThemeChange = function () {
+      const onChange = function () {
         if (hasExplicitOverride()) return;
         ACTIVE_THEME = detectBrowserTheme();
         applyThemeVisuals(ACTIVE_THEME);
         syncNavigationThemeLinks(ACTIVE_THEME);
         writeThemeCookie(ACTIVE_THEME, false);
       };
-      if (mq.addEventListener) mq.addEventListener("change", onBrowserThemeChange);
-      else if (mq.addListener) mq.addListener(onBrowserThemeChange);
+      if (mq.addEventListener) mq.addEventListener("change", onChange);
+      else if (mq.addListener) mq.addListener(onChange);
     }
 
     function toggleTheme() {
@@ -2160,17 +1265,19 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       ACTIVE_THEME = next;
       applyThemeVisuals(next);
       syncNavigationThemeLinks(next);
-      markIntroDone();
+      try { sessionStorage.setItem(INTRO_DONE_KEY, "1"); } catch (_) {}
       const target = buildPageUrl(CURRENT_PAGE, next, true, true);
       window.location.href = "/set-theme?theme=" + encodeURIComponent(next) + "&redirect=" + encodeURIComponent(target);
     }
 
-    (function renderMagazineFirstPageThumbnails() {
-      if (typeof pdfjsLib === "undefined") return;
-      pdfjsLib.GlobalWorkerOptions.workerSrc =
-        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    window.addEventListener("DOMContentLoaded", function () {
+      const links = Array.from(document.querySelectorAll(".magazine-open-link[data-pdf-url]"));
+      if (!links.length || typeof pdfjsLib === "undefined") return;
+      pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
-      document.querySelectorAll(".magazine-open-link[data-pdf-url]").forEach(function (link) {
+      function renderCard(link) {
+        if (link.dataset.rendered === "1") return;
+        link.dataset.rendered = "1";
         const pdfUrl = link.getAttribute("data-pdf-url");
         const canvas = link.querySelector(".pdf-first-page-canvas");
         const fallback = link.querySelector(".magazine-fallback-label");
@@ -2180,72 +1287,58 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           .then(function (pdfDoc) { return pdfDoc.getPage(1); })
           .then(function (page) {
             const box = canvas.parentElement;
-            const targetWidth = box ? box.clientWidth || 300 : 300;
-            const unscaledViewport = page.getViewport({ scale: 1 });
-            const scale = targetWidth / unscaledViewport.width;
-            const viewport = page.getViewport({ scale: scale });
-            canvas.width = viewport.width;
-            canvas.height = viewport.height;
-            const ctx = canvas.getContext("2d");
-            return page.render({ canvasContext: ctx, viewport: viewport }).promise;
+            const targetWidth = Math.min((box ? box.clientWidth : 300) || 300, 360);
+            const vp = page.getViewport({ scale: 1 });
+            const scale = targetWidth / vp.width;
+            const scaled = page.getViewport({ scale: scale });
+            canvas.width = scaled.width;
+            canvas.height = scaled.height;
+            return page.render({ canvasContext: canvas.getContext("2d"), viewport: scaled }).promise;
           })
-          .then(function () {
-            if (fallback) fallback.style.display = "none";
-          })
-          .catch(function () {
-            canvas.style.display = "none";
-            if (fallback) fallback.style.display = "block";
+          .then(function () { if (fallback) fallback.style.display = "none"; })
+          .catch(function () { canvas.style.display = "none"; if (fallback) fallback.style.display = "block"; });
+      }
+
+      if ("IntersectionObserver" in window) {
+        const io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting) { renderCard(entry.target); io.unobserve(entry.target); }
           });
-      });
-    })();
+        }, { rootMargin: "200px" });
+        links.forEach(function (l) { io.observe(l); });
+      } else {
+        links.forEach(renderCard);
+      }
+    });
 
     function renderFullscreenItem() {
       const items = GALLERY_GROUPS[ACTIVE_GALLERY_GROUP] || [];
       if (!items.length) return;
-      const safeIndex = ((ACTIVE_GALLERY_INDEX % items.length) + items.length) % items.length;
-      ACTIVE_GALLERY_INDEX = safeIndex;
-      const item = items[safeIndex];
+      ACTIVE_GALLERY_INDEX = ((ACTIVE_GALLERY_INDEX % items.length) + items.length) % items.length;
+      const item = items[ACTIVE_GALLERY_INDEX];
       const img = document.getElementById("fullscreenModalImg");
       const cap = document.getElementById("fullscreenModalCaption");
       img.src = item.uri;
-      img.alt = item.label || "Expanded view";
       if (cap) {
-        if (ACTIVE_GALLERY_GROUP === "events" || ACTIVE_GALLERY_GROUP === "plantation") {
-          cap.textContent = `${safeIndex + 1} / ${items.length}`;
-        } else {
-          cap.textContent = item.label ? `${item.label} (${safeIndex + 1} / ${items.length})` : `${safeIndex + 1} / ${items.length}`;
-        }
+        cap.textContent = item.label ? `${item.label} (${ACTIVE_GALLERY_INDEX + 1} / ${items.length})` : `${ACTIVE_GALLERY_INDEX + 1} / ${items.length}`;
       }
     }
 
     function openFullscreenImage(groupName, index) {
-      const items = GALLERY_GROUPS[groupName] || [];
-      if (!items.length) return;
+      if (!(GALLERY_GROUPS[groupName] || []).length) return;
       ACTIVE_GALLERY_GROUP = groupName;
       ACTIVE_GALLERY_INDEX = Number(index) || 0;
       renderFullscreenItem();
       document.getElementById("fullscreenModal").classList.add("open");
     }
 
-    function stepFullscreenImage(delta) {
-      const items = GALLERY_GROUPS[ACTIVE_GALLERY_GROUP] || [];
-      if (!items.length) return;
-      ACTIVE_GALLERY_INDEX += delta;
-      renderFullscreenItem();
-    }
-
+    function stepFullscreenImage(delta) { ACTIVE_GALLERY_INDEX += delta; renderFullscreenItem(); }
     function hideModal() {
-      const modal = document.getElementById("fullscreenModal");
-      modal.classList.remove("open");
+      document.getElementById("fullscreenModal").classList.remove("open");
       document.getElementById("fullscreenModalImg").src = "";
-      document.getElementById("fullscreenModalCaption").textContent = "";
       ACTIVE_GALLERY_GROUP = null;
     }
-
-    function closeFullscreenImage(event) {
-      if (event.target && event.target.id === "fullscreenModal") hideModal();
-    }
-
+    function closeFullscreenImage(event) { if (event.target && event.target.id === "fullscreenModal") hideModal(); }
     document.addEventListener("keydown", function (e) {
       const modal = document.getElementById("fullscreenModal");
       if (!modal || !modal.classList.contains("open")) return;
@@ -2259,12 +1352,57 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 """
 
 
+@app.route("/media/logo")
+def media_logo():
+    logo_path = IMAGES_DIR / "Logo transparent.png"
+    raw_url = f"{GITHUB_RAW_BASE}/Images/{urllib.parse.quote('Logo transparent.png')}"
+    data = _fetch_bytes(logo_path, raw_url)
+    if not data:
+        return redirect(raw_url, code=302)
+    return _cache_binary_response(data, "image/png")
+
+
+@app.route("/media/president")
+def media_president():
+    local_path = BOD_IMAGES_DIR / PRESIDENT_PORTRAIT_FILENAME
+    raw_url = f"{GITHUB_RAW_BASE}/Images/BOD/{urllib.parse.quote(PRESIDENT_PORTRAIT_FILENAME)}"
+    data = _fetch_bytes(local_path, raw_url)
+    if not data:
+        return redirect(raw_url, code=302)
+    mime = mimetypes.guess_type(PRESIDENT_PORTRAIT_FILENAME)[0] or "image/jpeg"
+    return _cache_binary_response(data, mime)
+
+
+@app.route("/media/folder/<folder_key>/<path:filename>")
+def media_folder(folder_key: str, filename: str):
+    if folder_key not in FOLDER_MAP:
+        return Response("Not found", status=404)
+    folder_name, local_dir = FOLDER_MAP[folder_key]
+    safe_name = Path(filename).name
+    local_path = local_dir / safe_name
+    raw_url = f"{GITHUB_RAW_BASE}/Images/{urllib.parse.quote(folder_name)}/{urllib.parse.quote(safe_name)}"
+    data = _fetch_bytes(local_path, raw_url)
+    if not data:
+        return redirect(raw_url, code=302)
+    mime = mimetypes.guess_type(safe_name)[0] or "image/jpeg"
+    return _cache_binary_response(data, mime)
+
+
+@app.route("/media/zip/<kind>/<int:idx>")
+def media_zip(kind: str, idx: int):
+    entries = _get_zip_entries("events", ZIP_FILENAMES) if kind == "events" else _get_zip_entries("plantation", [PLANTATION_ZIP_FILENAME]) if kind == "plantation" else []
+    if idx < 0 or idx >= len(entries):
+        return Response("Not found", status=404)
+    item = entries[idx]
+    return _cache_binary_response(item["data"], str(item["mime"]))
+
+
 @app.route("/set-theme")
 def set_theme():
     theme = request.args.get("theme", "Light")
     if theme not in ("Light", "Dark"):
         theme = "Light"
-    target = request.args.get("redirect", "/?page=Home&theme=" + theme + "&explicit=1&nav=1")
+    target = request.args.get("redirect", f"/?page=Home&theme={theme}&explicit=1&nav=1")
     if not target.startswith("/"):
         target = "/"
     resp = make_response(redirect(target, code=302))
@@ -2288,114 +1426,73 @@ def home():
     hint_theme = (request.headers.get("Sec-CH-Prefers-Color-Scheme") or "").strip().lower()
 
     if query_explicit and query_theme in ("Light", "Dark"):
-        theme = query_theme
-        theme_explicit = True
+        theme, theme_explicit = query_theme, True
     elif hint_theme in ("light", "dark"):
-        theme = "Light" if hint_theme == "light" else "Dark"
-        theme_explicit = False
+        theme, theme_explicit = ("Light" if hint_theme == "light" else "Dark"), False
     elif query_theme in ("Light", "Dark"):
-        theme = query_theme
-        theme_explicit = False
+        theme, theme_explicit = query_theme, False
     elif cookie_theme in ("Light", "Dark"):
-        theme = cookie_theme
-        theme_explicit = False
+        theme, theme_explicit = cookie_theme, False
     else:
-        theme = "Light"
-        theme_explicit = False
+        theme, theme_explicit = "Light", False
 
-    skip_intro = request.args.get("nav") == "1"
     is_mobile_ua = _is_mobile_user_agent(request.headers.get("User-Agent", ""))
-
-    logo_uri = get_transparent_logo_uri()
+    logo_url = "/media/logo"
 
     dark_video_url = f"{GITHUB_RAW_BASE}/Videos/Dark_theme.mp4"
     light_video_url = f"{GITHUB_RAW_BASE}/Videos/Light_theme.mp4"
     dark_mobile_video_url = f"{GITHUB_RAW_BASE}/Videos/Dark_theme_mob.mp4"
     light_mobile_video_url = f"{GITHUB_RAW_BASE}/Videos/Light_theme_mob.mp4"
 
-    if is_mobile_ua:
-        loading_video_url = light_mobile_video_url if theme == "Light" else dark_mobile_video_url
-    else:
-        loading_video_url = light_video_url if theme == "Light" else dark_video_url
-
-    gallery_items, gallery_duration = load_zip_gallery_items(seconds_per_image=4.0)
-    plantation_items = load_plantation_items()
+    events_entries = _get_zip_entries("events", ZIP_FILENAMES)
+    plantation_entries = _get_zip_entries("plantation", [PLANTATION_ZIP_FILENAME])
     natures_bliss_items = get_natures_bliss_items()
 
-    events_js_items = [{"uri": uri, "label": ""} for uri, _ in gallery_items]
-    plantation_js_items = [{"uri": uri, "label": ""} for uri, _ in plantation_items]
+    events_js_items = [{"uri": e["url"], "label": ""} for e in events_entries]
+    plantation_js_items = [{"uri": e["url"], "label": ""} for e in plantation_entries]
     natures_bliss_js_items = [{"uri": item["uri"], "label": item["label"]} for item in natures_bliss_items]
+    gallery_duration = max(len(events_js_items) * 3.5, 18.0)
 
     published_notices = get_published_notices()
-    notice_rows = [
-        {"filename": item["filename"], "label": item["label"], "open_url": f"/view-notice/{idx}"}
-        for idx, item in enumerate(published_notices)
-    ]
+    notice_rows = [{"filename": n["filename"], "label": n["label"], "open_url": f"/view-notice/{i}"} for i, n in enumerate(published_notices)]
 
-    bod_images = _list_folder_images("BOD", BOD_IMAGES_DIR)
+    bod_meta = _list_folder_meta("bod")
     enriched_committee = []
     for idx, member in enumerate(COMMITTEE_MEMBERS):
-        fallback_uri = gallery_items[idx % len(gallery_items)][0] if gallery_items else logo_uri
-        matched = _match_bod_member(member["name"], bod_images, fallback_uri)
-        display_role = _normalize_role_spelling(matched["post"] or member["role"])
-        enriched_committee.append(
-            {
-                **member,
-                "photo_uri": matched["photo_uri"],
-                "display_role": display_role,
-                "occupation": matched["occupation"],
-                "email": matched["email"],
-            }
-        )
+        fallback_url = events_js_items[idx % len(events_js_items)]["uri"] if events_js_items else logo_url
+        matched = _match_bod_member(member["name"], bod_meta, fallback_url)
+        enriched_committee.append({
+            **member,
+            "photo_url": matched["photo_url"],
+            "display_role": _normalize_role_spelling(matched["post"] or member["role"]),
+            "occupation": matched["occupation"],
+            "email": matched["email"],
+        })
 
-    president_fallback = enriched_committee[0]["photo_uri"] if enriched_committee else logo_uri
-    president_photo_uri = get_president_portrait_uri(president_fallback)
+    president_photo_url = "/media/president"
     if enriched_committee:
-        enriched_committee[0]["photo_uri"] = president_photo_uri
-        enriched_committee[0]["occupation"] = (
-            enriched_committee[0]["occupation"] or "Associate Professor, Head, Dept of Zoology, WBSU"
-        )
+        enriched_committee[0]["photo_url"] = president_photo_url
+        enriched_committee[0]["occupation"] = enriched_committee[0]["occupation"] or "Associate Professor, Head, Dept of Zoology, WBSU"
         enriched_committee[0]["email"] = enriched_committee[0]["email"] or "shamee1405@gmail.com"
-    enriched_president_message = {**PRESIDENT_MESSAGE, "photo_uri": president_photo_uri}
+    enriched_president_message = {**PRESIDENT_MESSAGE, "photo_url": president_photo_url}
 
-    advisor_images = _list_folder_images("Special Advisors", ADVISORS_IMAGES_DIR)
-    enriched_advisors = []
-    for idx, advisor in enumerate(SPECIAL_ADVISORS):
-        fallback_uri = gallery_items[idx % len(gallery_items)][0] if gallery_items else logo_uri
-        matched = _match_advisor_member(advisor, advisor_images, fallback_uri)
-        enriched_advisors.append(
-            {
-                "name": matched["name"],
-                "designation": matched["designation"],
-                "email": matched["email"],
-                "photo_uri": matched["photo_uri"],
-            }
-        )
+    advisor_meta = _list_folder_meta("advisors")
+    enriched_advisors = [
+        _match_advisor_member(advisor, advisor_meta, events_js_items[i % len(events_js_items)]["uri"] if events_js_items else logo_url)
+        for i, advisor in enumerate(SPECIAL_ADVISORS)
+    ]
 
     distinguished_alumni = get_distinguished_alumni()
-
-    alumni_directory_pdfs = get_alumni_directory_pdfs()
-    alumni_directory_rows = [
-        {"filename": item["filename"], "label": item["label"], "open_url": f"/view-alumni-detail/{idx}"}
-        for idx, item in enumerate(alumni_directory_pdfs)
-    ]
-
-    published_magazines = get_published_magazines()
-    magazine_rows = [
-        {"filename": item["filename"], "label": item["label"], "open_url": f"/view-magazine/{idx}"}
-        for idx, item in enumerate(published_magazines)
-    ]
+    alumni_directory_rows = [{"filename": d["filename"], "label": d["label"], "open_url": f"/view-alumni-detail/{i}"} for i, d in enumerate(get_alumni_directory_pdfs())]
+    magazine_rows = [{"filename": m["filename"], "label": m["label"], "open_url": f"/view-magazine/{i}"} for i, m in enumerate(get_published_magazines())]
 
     html = render_template_string(
         HTML_TEMPLATE,
         page=page,
         pages=PAGES,
         theme=theme,
-        theme_explicit=theme_explicit,
-        skip_intro=skip_intro,
         is_mobile_ua=is_mobile_ua,
-        logo_uri=logo_uri,
-        loading_video_url=loading_video_url,
+        logo_url=logo_url,
         dark_video_url=dark_video_url,
         light_video_url=light_video_url,
         dark_mobile_video_url=dark_mobile_video_url,
@@ -2409,9 +1506,7 @@ def home():
         mission_intro=MISSION_INTRO,
         mission_pillars=MISSION_PILLARS,
         notices=notice_rows,
-        gallery_items=gallery_items,
         gallery_duration=gallery_duration,
-        plantation_items=plantation_items,
         natures_bliss_items=natures_bliss_items,
         events_js_items=events_js_items,
         plantation_js_items=plantation_js_items,
@@ -2428,6 +1523,7 @@ def home():
 
     resp = make_response(html)
     resp.headers["Accept-CH"] = "Sec-CH-Prefers-Color-Scheme"
+    resp.headers["Cache-Control"] = "public, max-age=60, stale-while-revalidate=300" if not theme_explicit else "private, no-cache"
     if theme_explicit:
         max_age = 60 * 60 * 24 * 365
         is_secure = request.is_secure or request.headers.get("X-Forwarded-Proto", "").lower() == "https"
@@ -2436,88 +1532,49 @@ def home():
     return resp
 
 
+def _serve_pdf_response(item: dict[str, str], local_dir: Path):
+    pdf_bytes = _fetch_bytes(local_dir / item["filename"], item["raw_url"], timeout=12)
+    if not pdf_bytes:
+        return redirect(item["raw_url"], code=302)
+    return Response(
+        pdf_bytes,
+        status=200,
+        headers={
+            "Content-Type": "application/pdf",
+            "Content-Disposition": f'inline; filename="{item["ascii_name"]}"',
+            "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
 @app.route("/view-notice/<int:notice_idx>")
 def view_notice_inline(notice_idx: int):
-    published_notices = get_published_notices()
-    if notice_idx < 0 or notice_idx >= len(published_notices):
+    items = get_published_notices()
+    if notice_idx < 0 or notice_idx >= len(items):
         return Response("Notice not found", status=404)
-
-    item = published_notices[notice_idx]
-    try:
-        local_path = NOTICES_DIR / item["filename"]
-        pdf_bytes = _fetch_bytes(local_path, item["raw_url"])
-        if not pdf_bytes:
-            return redirect(item["raw_url"], code=302)
-
-        return Response(
-            pdf_bytes,
-            status=200,
-            headers={
-                "Content-Type": "application/pdf",
-                "Content-Disposition": f'inline; filename="{item["ascii_name"]}"',
-                "X-Content-Type-Options": "nosniff",
-            },
-        )
-    except Exception:
-        return redirect(item["raw_url"], code=302)
+    return _serve_pdf_response(items[notice_idx], NOTICES_DIR)
 
 
 @app.route("/view-alumni-detail/<int:doc_idx>")
 def view_alumni_detail_inline(doc_idx: int):
-    docs = get_alumni_directory_pdfs()
-    if doc_idx < 0 or doc_idx >= len(docs):
+    items = get_alumni_directory_pdfs()
+    if doc_idx < 0 or doc_idx >= len(items):
         return Response("Directory PDF not found", status=404)
-
-    item = docs[doc_idx]
-    try:
-        local_path = ALUMNI_DETAILS_DIR / item["filename"]
-        pdf_bytes = _fetch_bytes(local_path, item["raw_url"])
-        if not pdf_bytes:
-            return redirect(item["raw_url"], code=302)
-
-        return Response(
-            pdf_bytes,
-            status=200,
-            headers={
-                "Content-Type": "application/pdf",
-                "Content-Disposition": f'inline; filename="{item["ascii_name"]}"',
-                "X-Content-Type-Options": "nosniff",
-            },
-        )
-    except Exception:
-        return redirect(item["raw_url"], code=302)
+    return _serve_pdf_response(items[doc_idx], ALUMNI_DETAILS_DIR)
 
 
 @app.route("/view-magazine/<int:mag_idx>")
 def view_magazine_inline(mag_idx: int):
-    published_magazines = get_published_magazines()
-    if mag_idx < 0 or mag_idx >= len(published_magazines):
+    items = get_published_magazines()
+    if mag_idx < 0 or mag_idx >= len(items):
         return Response("Magazine not found", status=404)
-
-    item = published_magazines[mag_idx]
-    try:
-        local_path = MAGAZINES_DIR / item["filename"]
-        pdf_bytes = _fetch_bytes(local_path, item["raw_url"])
-        if not pdf_bytes:
-            return redirect(item["raw_url"], code=302)
-
-        return Response(
-            pdf_bytes,
-            status=200,
-            headers={
-                "Content-Type": "application/pdf",
-                "Content-Disposition": f'inline; filename="{item["ascii_name"]}"',
-                "X-Content-Type-Options": "nosniff",
-            },
-        )
-    except Exception:
-        return redirect(item["raw_url"], code=302)
+    return _serve_pdf_response(items[mag_idx], MAGAZINES_DIR)
 
 
 @app.route("/magazine/<filename>")
 def open_magazine(filename):
-    safe_name = Path(filename).name
-    target = MAGAZINES_DIR / safe_name
+    target = MAGAZINES_DIR / Path(filename).name
     if not target.exists():
         return Response("Magazine not found", status=404)
     return send_file(target, mimetype="application/pdf", as_attachment=False)
@@ -2529,17 +1586,15 @@ def serve_video(filename):
     target = VIDEOS_DIR / safe_name
     if target.exists():
         return send_file(target, mimetype="video/mp4", as_attachment=False)
-    raw_url = f"{GITHUB_RAW_BASE}/Videos/{urllib.parse.quote(safe_name)}"
-    return redirect(raw_url, code=302)
+    return redirect(f"{GITHUB_RAW_BASE}/Videos/{urllib.parse.quote(safe_name)}", code=302)
 
 
 @app.route("/pdf/<filename>")
 def download_pdf(filename):
-    safe_name = Path(filename).name
-    target = PDF_DIR / safe_name
+    target = PDF_DIR / Path(filename).name
     if not target.exists():
         return Response("PDF not found", status=404)
-    return send_file(target, mimetype="application/pdf", as_attachment=True, download_name=safe_name)
+    return send_file(target, mimetype="application/pdf", as_attachment=True, download_name=target.name)
 
 
 if __name__ == "__main__":
