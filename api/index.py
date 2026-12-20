@@ -115,7 +115,7 @@ MISSION_PILLARS = [
 ]
 
 COMMITTEE_MEMBERS = [
-    {"role": "Honorable President", "name": "Dr. Shamee Bhattacharya"},
+    {"role": "President", "name": "Dr. Shamee Bhattacharjee"},
     {"role": "General Secretary", "name": "Prof. Deba Prasad Mandal"},
     {"role": "Treasurer", "name": "Mr. Debanjan Das"},
     {"role": "Vice President Executive", "name": "Dr. Pritha Mukherjee"},
@@ -179,7 +179,7 @@ PRESIDENT_MESSAGE = {
             "Wishes to this online initiative which will showcase the impactful journey of AAZ "
             "creating a source of inspirations for the current and future ‘Zoophilians’ of WBSU!"
         ),
-        "Stay Happy and Blessed,",
+        "Stay Happy and Blessed.",
     ],
 }
 
