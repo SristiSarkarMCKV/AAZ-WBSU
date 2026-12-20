@@ -765,9 +765,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --bottom-bar-text: #eaf5ff;
       --dev-bar-bg: #000307;
       --dev-bar-text: #d6ecff;
-      --dark-video-screen-bg: radial-gradient(circle at 50% 45%, #0D3682 0%, #0A2D6E 58%, #072357 100%);
-      --light-video-screen-bg: radial-gradient(circle at 50% 45%, #BFE4FB 0%, #A6D5F6 58%, #9BCBF0 100%);
-      --loader-bg: radial-gradient(circle at 50% 45%, #0D3682 0%, #0A2D6E 58%, #072357 100%);
       --logo-filter: drop-shadow(0 0 14px rgba(154, 214, 255, 0.55)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.65));
       --scrollbar-track: #07172b;
       --scrollbar-thumb: #d62828;
@@ -795,9 +792,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       --bottom-bar-text: #f4faff;
       --dev-bar-bg: #2c5582;
       --dev-bar-text: #e6f3ff;
-      --dark-video-screen-bg: radial-gradient(circle at 50% 45%, #0D3682 0%, #0A2D6E 58%, #072357 100%);
-      --light-video-screen-bg: radial-gradient(circle at 50% 45%, #BFE4FB 0%, #A6D5F6 58%, #9BCBF0 100%);
-      --loader-bg: radial-gradient(circle at 50% 45%, #BFE4FB 0%, #A6D5F6 58%, #9BCBF0 100%);
       --logo-filter: drop-shadow(0 4px 12px rgba(6, 37, 71, 0.35)) contrast(1.08);
       --scrollbar-track: #d9ecff;
       --scrollbar-thumb: #d62828;
@@ -842,15 +836,15 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       height: 100vh;
       height: 100dvh;
       z-index: 20000;
-      background-color: #0A2D6E;
-      background-image: radial-gradient(circle at 50% 45%, #0D3682 0%, #0A2D6E 58%, #072357 100%);
+      background-color: #A6D5F6;
+      background-image: radial-gradient(circle at 50% 45%, #BFE4FB 0%, #A6D5F6 58%, #9BCBF0 100%);
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 0;
       overflow: hidden;
       opacity: 1;
-      transition: opacity 0.35s ease;
+      transition: opacity 0.25s ease;
     }
 
     .opening-video-screen.dark-video-screen {
@@ -1592,8 +1586,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   </style>
 </head>
 <body class="{{ 'light-theme' if theme == 'Light' else '' }}">
-  <div id="openingVideoScreen" class="opening-video-screen hidden" aria-hidden="true">
-    <video id="openingVideo" autoplay muted playsinline preload="auto" src="{{ loading_video_url }}"></video>
+  <div id="openingVideoScreen" class="opening-video-screen hidden" aria-hidden="true" onclick="dismissIntroImmediately()">
+    <video id="openingVideo" autoplay muted playsinline preload="auto"></video>
   </div>
 
   <script>
@@ -1603,7 +1597,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     const THEME_EXPLICIT_COOKIE = "aaz_wbsu_theme_explicit";
     const INTRO_DONE_KEY = "aaz_wbsu_intro_done";
     const INTRO_MAX_MS = 10000;
-    const MOBILE_VIEWPORT_CONTENT = "width=device-width, initial-scale=1.0, viewport-fit=cover";
 
     const VIDEO_URLS = {
       desktop: { Dark: "{{ dark_video_url }}", Light: "{{ light_video_url }}" },
@@ -1612,6 +1605,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
     const SERVER_IS_MOBILE = {{ 'true' if is_mobile_ua else 'false' }};
     let INTRO_TIMER = null;
+    let INTRO_COMPLETED = false;
 
     function readCookie(name) {
       const prefix = name + "=";
@@ -1671,7 +1665,10 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
         return "Light";
       }
-      return "Dark";
+      if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+        return "Dark";
+      }
+      return "Light";
     }
 
     function applyThemeVisuals(themeName) {
@@ -1680,6 +1677,11 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       const colorMeta = document.getElementById("themeColorMeta");
       if (colorMeta) {
         colorMeta.setAttribute("content", isLight ? "#e5f2ff" : "#091d36");
+      }
+      const screen = document.getElementById("openingVideoScreen");
+      if (screen) {
+        screen.classList.toggle("light-video-screen", isLight);
+        screen.classList.toggle("dark-video-screen", !isLight);
       }
     }
 
@@ -1708,7 +1710,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
     function selectIntroVideoUrl(themeName) {
       const mode = isMobileDevice() ? "mobile" : "desktop";
-      return (VIDEO_URLS[mode] && VIDEO_URLS[mode][themeName]) || VIDEO_URLS.desktop.Dark;
+      return (VIDEO_URLS[mode] && VIDEO_URLS[mode][themeName]) || VIDEO_URLS.desktop.Light;
     }
 
     function buildPageUrl(pageName, themeName, explicitFlag, navFlag) {
@@ -1739,6 +1741,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       }
     }
 
+    function dismissIntroImmediately() {
+      INTRO_COMPLETED = true;
+      markIntroDone();
+      hideOpeningScreen();
+    }
+
     function hasIntroDone() {
       try { return sessionStorage.getItem(INTRO_DONE_KEY) === "1"; } catch (_) { return false; }
     }
@@ -1753,15 +1761,10 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     const URL_PARAMS = new URLSearchParams(window.location.search);
     const CURRENT_PAGE = URL_PARAMS.get("page") || "Home";
     const IS_NAV = URL_PARAMS.get("nav") === "1";
-    const SHOULD_SHOW_INTRO = !IS_NAV && !hasIntroDone();
+    const SHOULD_SHOW_INTRO = !IS_NAV && !hasIntroDone() && CURRENT_PAGE === "Home";
 
     const EARLY_SCREEN = document.getElementById("openingVideoScreen");
     const EARLY_VIDEO = document.getElementById("openingVideo");
-    if (EARLY_SCREEN) {
-      const isLight = ACTIVE_THEME === "Light";
-      EARLY_SCREEN.classList.toggle("light-video-screen", isLight);
-      EARLY_SCREEN.classList.toggle("dark-video-screen", !isLight);
-    }
     if (SHOULD_SHOW_INTRO && EARLY_SCREEN && EARLY_VIDEO) {
       EARLY_VIDEO.muted = true;
       EARLY_VIDEO.playsInline = true;
@@ -2124,29 +2127,29 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       }
 
       const vid = document.getElementById("openingVideo");
-      let completed = false;
 
       function completeIntro() {
-        if (completed) return;
-        completed = true;
+        if (INTRO_COMPLETED) return;
+        INTRO_COMPLETED = true;
         markIntroDone();
         hideOpeningScreen();
-        const homeTarget = buildPageUrl("Home", ACTIVE_THEME, hasExplicitOverride(), true);
-        if (CURRENT_PAGE !== "Home" || URL_PARAMS.get("nav") !== "1") {
-          window.location.replace(homeTarget);
-        }
       }
 
       INTRO_TIMER = window.setTimeout(completeIntro, INTRO_MAX_MS);
       if (vid) {
         vid.addEventListener("ended", completeIntro, { once: true });
         vid.addEventListener("error", completeIntro, { once: true });
-        vid.play().catch(function () {});
+        vid.addEventListener("stalled", function () {
+          window.setTimeout(completeIntro, 2000);
+        }, { once: true });
+        vid.play().catch(function () {
+          completeIntro();
+        });
       }
     })();
 
     if (window.matchMedia) {
-      const mq = window.matchMedia("(prefers-color-scheme: light)");
+      const mq = window.matchMedia("(prefers-color-scheme: dark)");
       const onBrowserThemeChange = function () {
         if (hasExplicitOverride()) return;
         ACTIVE_THEME = detectBrowserTheme();
@@ -2265,9 +2268,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
 @app.route("/set-theme")
 def set_theme():
-    theme = request.args.get("theme", "Dark")
+    theme = request.args.get("theme", "Light")
     if theme not in ("Light", "Dark"):
-        theme = "Dark"
+        theme = "Light"
     target = request.args.get("redirect", "/?page=Home&theme=" + theme + "&explicit=1&nav=1")
     if not target.startswith("/"):
         target = "/"
@@ -2290,6 +2293,7 @@ def home():
     cookie_explicit = request.cookies.get("aaz_wbsu_theme_explicit") == "1"
     query_theme = request.args.get("theme")
     query_explicit = request.args.get("explicit") == "1"
+    hint_theme = (request.headers.get("Sec-CH-Prefers-Color-Scheme") or "").strip().lower()
 
     if query_explicit and query_theme in ("Light", "Dark"):
         theme = query_theme
@@ -2297,6 +2301,9 @@ def home():
     elif cookie_explicit and cookie_theme in ("Light", "Dark"):
         theme = cookie_theme
         theme_explicit = True
+    elif hint_theme in ("light", "dark"):
+        theme = "Light" if hint_theme == "light" else "Dark"
+        theme_explicit = False
     elif query_theme in ("Light", "Dark"):
         theme = query_theme
         theme_explicit = False
@@ -2431,6 +2438,7 @@ def home():
     )
 
     resp = make_response(html)
+    resp.headers["Accept-CH"] = "Sec-CH-Prefers-Color-Scheme"
     if theme_explicit:
         max_age = 60 * 60 * 24 * 365
         is_secure = request.is_secure or request.headers.get("X-Forwarded-Proto", "").lower() == "https"
@@ -2543,8 +2551,6 @@ def download_pdf(filename):
     if not target.exists():
         return Response("PDF not found", status=404)
     return send_file(target, mimetype="application/pdf", as_attachment=True, download_name=safe_name)
-
-
 
 if __name__ == "__main__":
     app.run(debug=True)
