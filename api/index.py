@@ -115,7 +115,7 @@ MISSION_PILLARS = [
 ]
 
 COMMITTEE_MEMBERS = [
-    {"role": "Hon'ble President", "name": "Dr. Shamee Bhattacharya"},
+    {"role": "Honorable President", "name": "Dr. Shamee Bhattacharya"},
     {"role": "General Secretary", "name": "Prof. Deba Prasad Mandal"},
     {"role": "Treasurer", "name": "Mr. Debanjan Das"},
     {"role": "Vice President Executive", "name": "Dr. Pritha Mukherjee"},
@@ -139,7 +139,6 @@ PRESIDENT_MESSAGE = {
     "heading": "From the President's Desk",
     "lookup_name": "Dr. Shamee Bhattacharya",
     "designations": [
-        "Head, Dept of Zoology",
         "President of Alumni Association of Zoology, WBSU",
     ],
     "paragraphs": [
@@ -179,7 +178,6 @@ PRESIDENT_MESSAGE = {
             "creating a source of inspirations for the current and future ‘Zoophilians’ of WBSU!"
         ),
         "Stay Happy and Blessed,",
-        "Head, Dept of Zoology",
     ],
 }
 
