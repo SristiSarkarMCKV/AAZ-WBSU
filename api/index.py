@@ -311,23 +311,37 @@ def _list_folder_images(folder_name: str, local_dir: Path) -> list[tuple[str, st
                 mime_type, _ = mimetypes.guess_type(p.name)
                 if not mime_type:
                     mime_type = "image/jpeg"
-                b64 = base64.b64encode(p.read_bytes()).decode("ascii")
-                results.append((p.name, f"data:{mime_type};base64,{b64}"))
+                try:
+                    b64 = base64.b64encode(p.read_bytes()).decode("ascii")
+                    results.append((p.name, f"data:{mime_type};base64,{b64}"))
+                except Exception:
+                    continue
 
     if not results:
-        api_url = f"{GITHUB_API_CONTENTS_BASE}/Images/{urllib.parse.quote(folder_name)}"
+        encoded_folder = urllib.parse.quote(folder_name, safe="")
+        api_url = f"{GITHUB_API_CONTENTS_BASE}/Images/{encoded_folder}"
         try:
-            req = urllib.request.Request(api_url, headers={"User-Agent": "Mozilla/5.0"})
+            req = urllib.request.Request(
+                api_url,
+                headers={
+                    "User-Agent": "Mozilla/5.0",
+                    "Accept": "application/vnd.github+json",
+                },
+            )
             with urllib.request.urlopen(req, timeout=12) as resp:
                 entries = json.loads(resp.read().decode("utf-8"))
                 if isinstance(entries, list):
-                    for entry in entries:
-                        fname = entry.get("name", "")
+                    for entry in sorted(entries, key=lambda e: str(e.get("name", "")).lower()):
+                        if entry.get("type") != "file":
+                            continue
+                        fname = str(entry.get("name", "")).strip()
+                        if not fname:
+                            continue
                         ext = Path(fname).suffix.lower()
-                        if entry.get("type") == "file" and ext in IMAGE_EXTENSIONS:
-                            raw_url = entry.get("download_url") or (
-                                f"{GITHUB_RAW_BASE}/Images/{urllib.parse.quote(folder_name)}/{urllib.parse.quote(fname)}"
-                            )
+                        raw_url = entry.get("download_url") or (
+                            f"{GITHUB_RAW_BASE}/Images/{encoded_folder}/{urllib.parse.quote(fname, safe='')}"
+                        )
+                        if ext in IMAGE_EXTENSIONS or raw_url:
                             results.append((fname, raw_url))
         except Exception:
             pass
@@ -437,11 +451,14 @@ def get_distinguished_alumni() -> list[dict[str, str]]:
     folder_images = _list_folder_images("Distinguished alumni", DISTINGUISHED_ALUMNI_IMAGES_DIR)
     items: list[dict[str, str]] = []
     for fname, uri in folder_images:
-        meta = _parse_advisor_filename_metadata(Path(fname).stem)
+        stem = Path(fname).stem
+        meta = _parse_advisor_filename_metadata(stem)
+        display_name = (meta["name"] or stem).rstrip(" ,-_").strip()
+        designation = (meta["designation"] or "").rstrip(" ,-_").strip()
         items.append(
             {
-                "name": meta["name"] or Path(fname).stem,
-                "designation": meta["designation"],
+                "name": display_name or fname,
+                "designation": designation,
                 "email": meta["email"],
                 "photo_uri": uri,
             }
