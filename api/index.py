@@ -244,10 +244,6 @@ def _normalize_person_key(text: str) -> str:
 
 
 def _parse_bod_filename_metadata(stem: str) -> dict[str, str]:
-    """
-    Parse BOD filenames formatted as:
-      "Name_Post_EmailID_Current occupation"
-    """
     parts = [p.strip() for p in stem.split("_")]
     name_clean = re.sub(r"\s+", " ", (parts[0] if len(parts) >= 1 else stem).replace("-", " ")).strip()
     post_clean = _normalize_role_spelling(
@@ -275,10 +271,6 @@ def _parse_bod_filename_metadata(stem: str) -> dict[str, str]:
 
 
 def _parse_advisor_filename_metadata(stem: str) -> dict[str, str]:
-    """
-    Parse filenames formatted as:
-      "Name_Designation_Email ID"
-    """
     parts = [p.strip() for p in stem.split("_")]
     name_clean = re.sub(r"\s+", " ", (parts[0] if len(parts) >= 1 else stem).replace("-", " ")).strip()
     designation_clean = re.sub(r"\s+", " ", (parts[1] if len(parts) >= 2 else "").replace("-", " ")).strip()
@@ -351,11 +343,7 @@ def _list_folder_images(folder_name: str, local_dir: Path) -> list[tuple[str, st
     return results
 
 
-def _match_bod_member(
-    person_name: str,
-    folder_images: list[tuple[str, str]],
-    fallback_uri: str,
-) -> dict[str, str]:
+def _match_bod_member(person_name: str, folder_images: list[tuple[str, str]], fallback_uri: str) -> dict[str, str]:
     target_key = _normalize_person_key(person_name)
     target_tokens = set(target_key.split())
 
@@ -397,11 +385,7 @@ def _match_bod_member(
     }
 
 
-def _match_advisor_member(
-    advisor: dict[str, str],
-    folder_images: list[tuple[str, str]],
-    fallback_uri: str,
-) -> dict[str, str]:
+def _match_advisor_member(advisor: dict[str, str], folder_images: list[tuple[str, str]], fallback_uri: str) -> dict[str, str]:
     person_name = advisor["name"]
     target_key = _normalize_person_key(person_name)
     target_tokens = set(target_key.split())
@@ -1617,6 +1601,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     const THEME_COOKIE_NAME = "aaz_wbsu_theme";
     const THEME_EXPLICIT_COOKIE = "aaz_wbsu_theme_explicit";
     const INTRO_PLAYED_KEY = "aaz_wbsu_intro_played";
+    const INTRO_DURATION_MS = 10000;
     const MOBILE_VIEWPORT_CONTENT = "width=device-width, initial-scale=1.0, viewport-fit=cover";
 
     const SERVER_THEME = "{{ theme }}";
@@ -1628,6 +1613,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     };
 
     const SERVER_IS_MOBILE = {{ 'true' if is_mobile_ua else 'false' }};
+    let INTRO_REDIRECT_TIMER = null;
 
     function readCookie(name) {
       const prefix = name + "=";
@@ -1641,104 +1627,49 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       return null;
     }
 
+    function writeThemeCookie(themeName, explicitFlag) {
+      try {
+        const maxAge = 60 * 60 * 24 * 365;
+        const secureAttr = window.location.protocol === "https:" ? "; Secure" : "";
+        document.cookie = `${THEME_COOKIE_NAME}=${encodeURIComponent(themeName)}; path=/; max-age=${maxAge}; SameSite=Lax${secureAttr}`;
+        document.cookie = `${THEME_EXPLICIT_COOKIE}=${explicitFlag ? "1" : "0"}; path=/; max-age=${maxAge}; SameSite=Lax${secureAttr}`;
+      } catch (_) {}
+    }
+
     function persistExplicitTheme(themeName) {
       const cleanTheme = themeName === "Light" ? "Light" : "Dark";
       try {
         localStorage.setItem(THEME_STORAGE_KEY, cleanTheme);
         localStorage.setItem(THEME_EXPLICIT_KEY, "1");
-      } catch (_) {}
-      try {
         sessionStorage.setItem(THEME_STORAGE_KEY, cleanTheme);
         sessionStorage.setItem(THEME_EXPLICIT_KEY, "1");
       } catch (_) {}
+      writeThemeCookie(cleanTheme, true);
+    }
+
+    function hasExplicitUserChoice() {
       try {
-        const maxAge = 60 * 60 * 24 * 365;
-        const secureAttr = window.location.protocol === "https:" ? "; Secure" : "";
-        document.cookie = `${THEME_COOKIE_NAME}=${encodeURIComponent(cleanTheme)}; path=/; max-age=${maxAge}; SameSite=Lax${secureAttr}`;
-        document.cookie = `${THEME_EXPLICIT_COOKIE}=1; path=/; max-age=${maxAge}; SameSite=Lax${secureAttr}`;
+        if (localStorage.getItem(THEME_EXPLICIT_KEY) === "1") return true;
+        if (sessionStorage.getItem(THEME_EXPLICIT_KEY) === "1") return true;
       } catch (_) {}
+      return readCookie(THEME_EXPLICIT_COOKIE) === "1";
     }
 
-    function getStoredExplicitTheme() {
+    function getStoredThemeValue() {
       try {
-        const expLocal = localStorage.getItem(THEME_EXPLICIT_KEY) === "1";
-        const valLocal = localStorage.getItem(THEME_STORAGE_KEY);
-        if (expLocal && (valLocal === "Light" || valLocal === "Dark")) {
-          return valLocal;
-        }
+        const l = localStorage.getItem(THEME_STORAGE_KEY);
+        if (l === "Light" || l === "Dark") return l;
+        const s = sessionStorage.getItem(THEME_STORAGE_KEY);
+        if (s === "Light" || s === "Dark") return s;
       } catch (_) {}
-      try {
-        const expSession = sessionStorage.getItem(THEME_EXPLICIT_KEY) === "1";
-        const valSession = sessionStorage.getItem(THEME_STORAGE_KEY);
-        if (expSession && (valSession === "Light" || valSession === "Dark")) {
-          return valSession;
-        }
-      } catch (_) {}
-      const expCookie = readCookie(THEME_EXPLICIT_COOKIE) === "1";
-      const valCookie = readCookie(THEME_COOKIE_NAME);
-      if (expCookie && (valCookie === "Light" || valCookie === "Dark")) {
-        return valCookie;
-      }
-      return null;
+      const c = readCookie(THEME_COOKIE_NAME);
+      return (c === "Light" || c === "Dark") ? c : null;
     }
 
-    function isMobileDevice() {
-      const ua = navigator.userAgent || "";
-      const uaMobile = /Android|iPhone|iPod|iPad|Windows Phone|Mobile|BlackBerry|Opera Mini/i.test(ua);
-      const narrowScreen = window.matchMedia
-        ? window.matchMedia("(max-width: 768px)").matches
-        : (window.innerWidth || screen.width || 0) <= 768;
-      const coarsePointer = window.matchMedia
-        ? window.matchMedia("(pointer: coarse)").matches
-        : false;
-      return Boolean(uaMobile || narrowScreen || (coarsePointer && (window.innerWidth || screen.width || 0) <= 900) || SERVER_IS_MOBILE);
-    }
-
-    function selectIntroVideoUrl(themeName) {
-      const mode = isMobileDevice() ? "mobile" : "desktop";
-      const palette = VIDEO_URLS[mode] || VIDEO_URLS.desktop;
-      return palette[themeName] || palette.Dark;
-    }
-
-    function setViewportForVideo(isVideoActive) {
-      const meta = document.getElementById("viewportMeta") || document.querySelector('meta[name="viewport"]');
-      if (meta) {
-        meta.setAttribute("content", MOBILE_VIEWPORT_CONTENT);
-      }
-    }
-
-    function hideOpeningScreen() {
-      const screen = document.getElementById("openingVideoScreen");
-      const vid = document.getElementById("openingVideo");
-      if (vid) {
-        try {
-          vid.pause();
-          vid.removeAttribute("src");
-          vid.load();
-        } catch (_) {}
-      }
-      if (screen) {
-        screen.classList.add("hidden");
-        screen.style.display = "none";
-        screen.style.visibility = "hidden";
-        screen.style.pointerEvents = "none";
-        screen.setAttribute("aria-hidden", "true");
-      }
-      setViewportForVideo(false);
-    }
-
-    function hasIntroAlreadyPlayedInSession() {
-      try { return sessionStorage.getItem(INTRO_PLAYED_KEY) === "1"; } catch (_) { return false; }
-    }
-
-    function markIntroPlayedInSession() {
-      try { sessionStorage.setItem(INTRO_PLAYED_KEY, "1"); } catch (_) {}
-    }
-
-    function detectBrowserThemeOnce() {
-      if (!window.matchMedia) return "Dark";
-      if (window.matchMedia("(prefers-color-scheme: light)").matches) return "Light";
-      return "Dark";
+    function detectBrowserTheme() {
+      return (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches)
+        ? "Light"
+        : "Dark";
     }
 
     function applyThemeVisuals(themeName) {
@@ -1753,76 +1684,94 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     function resolveActiveTheme() {
       const params = new URLSearchParams(window.location.search);
       const urlTheme = params.get("theme");
-      const isExplicitUrl = params.get("explicit") === "1";
-
-      // 1. Explicit URL parameter wins and persists across all storage layers.
-      if (isExplicitUrl && (urlTheme === "Light" || urlTheme === "Dark")) {
+      if (params.get("explicit") === "1" && (urlTheme === "Light" || urlTheme === "Dark")) {
         persistExplicitTheme(urlTheme);
         return urlTheme;
       }
-
-      // 2. Stored explicit user choice (localStorage / sessionStorage / cookie) ALWAYS
-      //    beats server defaults or OS preference so navigation never reverts.
-      const storedExplicit = getStoredExplicitTheme();
-      if (storedExplicit) {
-        persistExplicitTheme(storedExplicit);
-        return storedExplicit;
+      if (hasExplicitUserChoice()) {
+        const stored = getStoredThemeValue();
+        if (stored) return stored;
       }
-
-      // 3. Server-confirmed explicit cookie/query.
-      if (SERVER_THEME_EXPLICIT && (SERVER_THEME === "Light" || SERVER_THEME === "Dark")) {
-        persistExplicitTheme(SERVER_THEME);
-        return SERVER_THEME;
-      }
-
-      // 4. Non-explicit URL theme on first visit.
-      if (urlTheme === "Light" || urlTheme === "Dark") {
-        return urlTheme;
-      }
-
-      // 5. Fallback to OS preference only before any explicit selection exists.
-      return detectBrowserThemeOnce();
+      const browserTheme = detectBrowserTheme();
+      writeThemeCookie(browserTheme, false);
+      return browserTheme;
     }
 
-    const ACTIVE_THEME = resolveActiveTheme();
-    const IS_LIGHT_THEME = ACTIVE_THEME === "Light";
+    function isMobileDevice() {
+      const ua = navigator.userAgent || "";
+      const uaMobile = /Android|iPhone|iPod|iPad|Windows Phone|Mobile|BlackBerry|Opera Mini/i.test(ua);
+      const narrowScreen = window.matchMedia ? window.matchMedia("(max-width: 768px)").matches : (window.innerWidth || 0) <= 768;
+      return Boolean(uaMobile || narrowScreen || SERVER_IS_MOBILE);
+    }
+
+    function selectIntroVideoUrl(themeName) {
+      const mode = isMobileDevice() ? "mobile" : "desktop";
+      return (VIDEO_URLS[mode] && VIDEO_URLS[mode][themeName]) || VIDEO_URLS.desktop.Dark;
+    }
+
+    function buildPageUrl(pageName, themeName, explicitFlag, navFlag) {
+      const u = new URL(window.location.origin + "/");
+      u.searchParams.set("page", pageName || "Home");
+      u.searchParams.set("theme", themeName);
+      u.searchParams.set("explicit", explicitFlag ? "1" : "0");
+      if (navFlag) u.searchParams.set("nav", "1");
+      return u.pathname + u.search;
+    }
+
+    function hideOpeningScreen() {
+      if (INTRO_REDIRECT_TIMER) {
+        window.clearTimeout(INTRO_REDIRECT_TIMER);
+        INTRO_REDIRECT_TIMER = null;
+      }
+      const screen = document.getElementById("openingVideoScreen");
+      const vid = document.getElementById("openingVideo");
+      if (vid) {
+        try { vid.pause(); vid.removeAttribute("src"); vid.load(); } catch (_) {}
+      }
+      if (screen) {
+        screen.classList.add("hidden");
+        screen.style.display = "none";
+        screen.style.visibility = "hidden";
+        screen.style.pointerEvents = "none";
+        screen.setAttribute("aria-hidden", "true");
+      }
+    }
+
+    function hasIntroAlreadyPlayedInSession() {
+      try { return sessionStorage.getItem(INTRO_PLAYED_KEY) === "1"; } catch (_) { return false; }
+    }
+
+    function markIntroPlayedInSession() {
+      try { sessionStorage.setItem(INTRO_PLAYED_KEY, "1"); } catch (_) {}
+    }
+
+    let ACTIVE_THEME = resolveActiveTheme();
     applyThemeVisuals(ACTIVE_THEME);
 
     const URL_PARAMS = new URLSearchParams(window.location.search);
+    const CURRENT_PAGE = URL_PARAMS.get("page") || "Home";
     const IS_INTERNAL_NAV = URL_PARAMS.get("nav") === "1";
     const SHOULD_PLAY_FIRST_OPEN_VIDEO = !IS_INTERNAL_NAV && !hasIntroAlreadyPlayedInSession();
 
     const EARLY_SCREEN = document.getElementById("openingVideoScreen");
     const EARLY_VIDEO = document.getElementById("openingVideo");
     if (EARLY_SCREEN) {
-      EARLY_SCREEN.classList.toggle("light-video-screen", IS_LIGHT_THEME);
-      EARLY_SCREEN.classList.toggle("dark-video-screen", !IS_LIGHT_THEME);
-      if (IS_LIGHT_THEME) {
-        EARLY_SCREEN.style.backgroundColor = "#A6D5F6";
-        EARLY_SCREEN.style.backgroundImage = "radial-gradient(circle at 50% 45%, #BFE4FB 0%, #A6D5F6 58%, #9BCBF0 100%)";
-      } else {
-        EARLY_SCREEN.style.backgroundColor = "#0A2D6E";
-        EARLY_SCREEN.style.backgroundImage = "radial-gradient(circle at 50% 45%, #0D3682 0%, #0A2D6E 58%, #072357 100%)";
-      }
+      const isLight = ACTIVE_THEME === "Light";
+      EARLY_SCREEN.classList.toggle("light-video-screen", isLight);
+      EARLY_SCREEN.classList.toggle("dark-video-screen", !isLight);
     }
     if (SHOULD_PLAY_FIRST_OPEN_VIDEO && EARLY_SCREEN && EARLY_VIDEO) {
-      setViewportForVideo(true);
       markIntroPlayedInSession();
-      const targetVideoUrl = selectIntroVideoUrl(ACTIVE_THEME);
       EARLY_VIDEO.muted = true;
-      EARLY_VIDEO.defaultMuted = true;
       EARLY_VIDEO.playsInline = true;
-      if (EARLY_VIDEO.getAttribute("src") !== targetVideoUrl) {
-        EARLY_VIDEO.setAttribute("src", targetVideoUrl);
-        EARLY_VIDEO.load();
-      }
+      EARLY_VIDEO.src = selectIntroVideoUrl(ACTIVE_THEME);
+      EARLY_VIDEO.load();
+      EARLY_SCREEN.classList.remove("hidden");
       EARLY_SCREEN.style.display = "flex";
       EARLY_SCREEN.style.visibility = "visible";
       EARLY_SCREEN.style.pointerEvents = "auto";
       EARLY_SCREEN.setAttribute("aria-hidden", "false");
-      EARLY_SCREEN.classList.remove("hidden");
     } else {
-      markIntroPlayedInSession();
       hideOpeningScreen();
     }
   </script>
@@ -1832,7 +1781,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     <div class="page-tabs">
       {% for p in pages %}
         <a class="page-tab-link {{ 'active' if p == page else '' }}"
-           href="/?page={{ p | urlencode }}&theme={{ theme }}&explicit=1&nav=1">{{ p }}</a>
+           href="/?page={{ p | urlencode }}&nav=1">{{ p }}</a>
       {% endfor %}
     </div>
     <div class="extreme-right-theme">
@@ -2152,64 +2101,67 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     let ACTIVE_GALLERY_INDEX = 0;
 
     function syncNavigationThemeLinks(activeTheme) {
+      const explicit = hasExplicitUserChoice();
       document.querySelectorAll(".page-tab-link[href]").forEach(function (link) {
         try {
           const parsed = new URL(link.href, window.location.origin);
-          parsed.searchParams.set("theme", activeTheme);
-          parsed.searchParams.set("explicit", "1");
-          parsed.searchParams.set("nav", "1");
-          link.setAttribute("href", parsed.pathname + parsed.search);
+          const pageName = parsed.searchParams.get("page") || "Home";
+          link.setAttribute("href", buildPageUrl(pageName, activeTheme, explicit, true));
         } catch (_) {}
       });
     }
 
-    (function finalizeIntroVideoPlayback() {
+    (function setupIntroRedirectAfter10s() {
       syncNavigationThemeLinks(ACTIVE_THEME);
-
       if (!SHOULD_PLAY_FIRST_OPEN_VIDEO) {
         hideOpeningScreen();
         return;
       }
 
-      const screen = document.getElementById("openingVideoScreen");
       const vid = document.getElementById("openingVideo");
-      if (!screen || !vid) {
-        hideOpeningScreen();
-        return;
-      }
+      let redirected = false;
 
-      let finished = false;
-      function finishIntro() {
-        if (finished) return;
-        finished = true;
+      function completeIntroAndRedirect() {
+        if (redirected) return;
+        redirected = true;
         hideOpeningScreen();
-      }
-
-      vid.addEventListener("ended", finishIntro, { once: true });
-      vid.addEventListener("error", finishIntro, { once: true });
-      vid.addEventListener("abort", finishIntro, { once: true });
-      vid.addEventListener("canplay", function () {
-        if (vid.paused) {
-          vid.play().catch(finishIntro);
+        const target = buildPageUrl(CURRENT_PAGE, ACTIVE_THEME, hasExplicitUserChoice(), true);
+        if (window.location.pathname + window.location.search !== target) {
+          window.location.replace(target);
         }
-      }, { once: true });
+      }
 
-      const safetyTimer = window.setTimeout(finishIntro, 12000);
-      vid.addEventListener("ended", function () { window.clearTimeout(safetyTimer); }, { once: true });
-
-      const p = vid.play();
-      if (p !== undefined) {
-        p.then(function () {
-          if (vid.ended || (vid.duration && vid.currentTime >= vid.duration - 0.1)) {
-            window.clearTimeout(safetyTimer);
-            finishIntro();
-          }
-        }).catch(function () {
-          window.clearTimeout(safetyTimer);
-          finishIntro();
-        });
+      INTRO_REDIRECT_TIMER = window.setTimeout(completeIntroAndRedirect, INTRO_DURATION_MS);
+      if (vid) {
+        vid.addEventListener("ended", completeIntroAndRedirect, { once: true });
+        vid.addEventListener("error", completeIntroAndRedirect, { once: true });
+        vid.play().catch(function () {});
       }
     })();
+
+    if (window.matchMedia) {
+      const mq = window.matchMedia("(prefers-color-scheme: light)");
+      const onBrowserThemeChange = function () {
+        if (hasExplicitUserChoice()) return;
+        ACTIVE_THEME = detectBrowserTheme();
+        applyThemeVisuals(ACTIVE_THEME);
+        syncNavigationThemeLinks(ACTIVE_THEME);
+        writeThemeCookie(ACTIVE_THEME, false);
+      };
+      if (mq.addEventListener) mq.addEventListener("change", onBrowserThemeChange);
+      else if (mq.addListener) mq.addListener(onBrowserThemeChange);
+    }
+
+    function toggleTheme() {
+      const next = document.body.classList.contains("light-theme") ? "Dark" : "Light";
+      persistExplicitTheme(next);
+      ACTIVE_THEME = next;
+      applyThemeVisuals(next);
+      syncNavigationThemeLinks(next);
+      markIntroPlayedInSession();
+      const target = buildPageUrl(CURRENT_PAGE, next, true, true);
+      window.location.href = "/set-theme?theme=" + encodeURIComponent(next) + "&redirect=" + encodeURIComponent(target);
+    }
 
     (function renderMagazineFirstPageThumbnails() {
       if (typeof pdfjsLib === "undefined") return;
@@ -2244,20 +2196,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           });
       });
     })();
-
-    function toggleTheme() {
-      const url = new URL(window.location.href);
-      const isLightNow = document.body.classList.contains("light-theme");
-      const next = isLightNow ? "Dark" : "Light";
-      persistExplicitTheme(next);
-      applyThemeVisuals(next);
-      syncNavigationThemeLinks(next);
-      markIntroPlayedInSession();
-      url.searchParams.set("theme", next);
-      url.searchParams.set("explicit", "1");
-      url.searchParams.set("nav", "1");
-      window.location.href = "/set-theme?theme=" + encodeURIComponent(next) + "&redirect=" + encodeURIComponent(url.pathname + url.search);
-    }
 
     function renderFullscreenItem() {
       const items = GALLERY_GROUPS[ACTIVE_GALLERY_GROUP] || [];
@@ -2353,11 +2291,11 @@ def home():
     elif cookie_explicit and cookie_theme in ("Light", "Dark"):
         theme = cookie_theme
         theme_explicit = True
-    elif cookie_theme in ("Light", "Dark"):
-        theme = cookie_theme
-        theme_explicit = True
     elif query_theme in ("Light", "Dark"):
         theme = query_theme
+        theme_explicit = False
+    elif cookie_theme in ("Light", "Dark"):
+        theme = cookie_theme
         theme_explicit = False
     else:
         theme = "Dark"
