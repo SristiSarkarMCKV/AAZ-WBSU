@@ -1755,25 +1755,32 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       const urlTheme = params.get("theme");
       const isExplicitUrl = params.get("explicit") === "1";
 
+      // 1. Explicit URL parameter wins and persists across all storage layers.
       if (isExplicitUrl && (urlTheme === "Light" || urlTheme === "Dark")) {
         persistExplicitTheme(urlTheme);
         return urlTheme;
       }
 
+      // 2. Stored explicit user choice (localStorage / sessionStorage / cookie) ALWAYS
+      //    beats server defaults or OS preference so navigation never reverts.
+      const storedExplicit = getStoredExplicitTheme();
+      if (storedExplicit) {
+        persistExplicitTheme(storedExplicit);
+        return storedExplicit;
+      }
+
+      // 3. Server-confirmed explicit cookie/query.
       if (SERVER_THEME_EXPLICIT && (SERVER_THEME === "Light" || SERVER_THEME === "Dark")) {
         persistExplicitTheme(SERVER_THEME);
         return SERVER_THEME;
       }
 
-      const storedExplicit = getStoredExplicitTheme();
-      if (storedExplicit) {
-        return storedExplicit;
-      }
-
+      // 4. Non-explicit URL theme on first visit.
       if (urlTheme === "Light" || urlTheme === "Dark") {
         return urlTheme;
       }
 
+      // 5. Fallback to OS preference only before any explicit selection exists.
       return detectBrowserThemeOnce();
     }
 
@@ -2322,8 +2329,9 @@ def set_theme():
         target = "/"
     resp = make_response(redirect(target, code=302))
     max_age = 60 * 60 * 24 * 365
-    resp.set_cookie("aaz_wbsu_theme", theme, max_age=max_age, path="/", samesite="Lax")
-    resp.set_cookie("aaz_wbsu_theme_explicit", "1", max_age=max_age, path="/", samesite="Lax")
+    is_secure = request.is_secure or request.headers.get("X-Forwarded-Proto", "").lower() == "https"
+    resp.set_cookie("aaz_wbsu_theme", theme, max_age=max_age, path="/", samesite="Lax", secure=is_secure)
+    resp.set_cookie("aaz_wbsu_theme_explicit", "1", max_age=max_age, path="/", samesite="Lax", secure=is_secure)
     return resp
 
 
@@ -2343,6 +2351,9 @@ def home():
         theme = query_theme
         theme_explicit = True
     elif cookie_explicit and cookie_theme in ("Light", "Dark"):
+        theme = cookie_theme
+        theme_explicit = True
+    elif cookie_theme in ("Light", "Dark"):
         theme = cookie_theme
         theme_explicit = True
     elif query_theme in ("Light", "Dark"):
@@ -2478,8 +2489,9 @@ def home():
     resp = make_response(html)
     if theme_explicit:
         max_age = 60 * 60 * 24 * 365
-        resp.set_cookie("aaz_wbsu_theme", theme, max_age=max_age, path="/", samesite="Lax")
-        resp.set_cookie("aaz_wbsu_theme_explicit", "1", max_age=max_age, path="/", samesite="Lax")
+        is_secure = request.is_secure or request.headers.get("X-Forwarded-Proto", "").lower() == "https"
+        resp.set_cookie("aaz_wbsu_theme", theme, max_age=max_age, path="/", samesite="Lax", secure=is_secure)
+        resp.set_cookie("aaz_wbsu_theme_explicit", "1", max_age=max_age, path="/", samesite="Lax", secure=is_secure)
     return resp
 
 
