@@ -292,27 +292,36 @@ def _parse_advisor_filename_metadata(stem: str) -> dict[str, str]:
     return {"name": name_clean, "designation": designation_clean, "email": email_clean}
 
 
-def _fetch_bytes(local_path: Path, raw_url: str, timeout: int = 8) -> bytes | None:
+def _fetch_bytes(local_path: Path, raw_url: str, timeout: int = 10) -> tuple[bytes | None, str | None]:
     cache_key = str(local_path)
     if cache_key in _BYTES_CACHE:
-        return _BYTES_CACHE[cache_key][0]
-    if local_path.exists():
+        return _BYTES_CACHE[cache_key]
+
+    if local_path.exists() and local_path.is_file():
         try:
             data = local_path.read_bytes()
             mime = mimetypes.guess_type(local_path.name)[0] or "application/octet-stream"
             _BYTES_CACHE[cache_key] = (data, mime)
-            return data
+            return data, mime
         except Exception:
             pass
+
     try:
-        req = urllib.request.Request(raw_url, headers={"User-Agent": "Mozilla/5.0"})
+        req = urllib.request.Request(
+            raw_url,
+            headers={
+                "User-Agent": "Mozilla/5.0 (compatible; AAZWBSU/1.0)",
+                "Accept": "image/*,application/pdf,*/*;q=0.8",
+            },
+        )
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             data = resp.read()
-            mime = mimetypes.guess_type(local_path.name)[0] or "application/octet-stream"
+            hdr_mime = (resp.headers.get("Content-Type") or "").split(";")[0].strip()
+            mime = hdr_mime if hdr_mime else (mimetypes.guess_type(local_path.name)[0] or "application/octet-stream")
             _BYTES_CACHE[cache_key] = (data, mime)
-            return data
+            return data, mime
     except Exception:
-        return None
+        return None, None
 
 
 def _list_folder_meta(folder_key: str) -> list[dict[str, str]]:
@@ -327,8 +336,12 @@ def _list_folder_meta(folder_key: str) -> list[dict[str, str]]:
             if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS:
                 entries_out.append({
                     "filename": p.name,
-                    "url": f"/media/folder/{folder_key}/{urllib.parse.quote(p.name)}",
-                    "raw_url": f"{GITHUB_RAW_BASE}/Images/{urllib.parse.quote(folder_name)}/{urllib.parse.quote(p.name)}",
+                    "url": f"/media/folder/{folder_key}/{urllib.parse.quote(p.name, safe='')}",
+                    "raw_url": (
+                        f"{GITHUB_RAW_BASE}/Images/"
+                        f"{urllib.parse.quote(folder_name, safe='')}/"
+                        f"{urllib.parse.quote(p.name, safe='')}"
+                    ),
                 })
     else:
         encoded_folder = urllib.parse.quote(folder_name, safe="")
@@ -338,7 +351,7 @@ def _list_folder_meta(folder_key: str) -> list[dict[str, str]]:
                 api_url,
                 headers={"User-Agent": "Mozilla/5.0", "Accept": "application/vnd.github+json"},
             )
-            with urllib.request.urlopen(req, timeout=6) as resp:
+            with urllib.request.urlopen(req, timeout=8) as resp:
                 entries = json.loads(resp.read().decode("utf-8"))
                 if isinstance(entries, list):
                     for entry in sorted(entries, key=lambda e: str(e.get("name", "")).lower()):
@@ -351,7 +364,7 @@ def _list_folder_meta(folder_key: str) -> list[dict[str, str]]:
                             )
                             entries_out.append({
                                 "filename": fname,
-                                "url": f"/media/folder/{folder_key}/{urllib.parse.quote(fname)}",
+                                "url": f"/media/folder/{folder_key}/{urllib.parse.quote(fname, safe='')}",
                                 "raw_url": raw_url,
                             })
         except Exception:
@@ -368,8 +381,8 @@ def _get_zip_entries(kind: str, zip_filenames: list[str]) -> list[dict[str, obje
     items: list[dict[str, object]] = []
     for zname in zip_filenames:
         local_candidate = IMAGES_DIR / zname
-        raw_url = f"{GITHUB_RAW_BASE}/Images/{urllib.parse.quote(zname)}"
-        zip_bytes = _fetch_bytes(local_candidate, raw_url, timeout=10)
+        raw_url = f"{GITHUB_RAW_BASE}/Images/{urllib.parse.quote(zname, safe='')}"
+        zip_bytes, _ = _fetch_bytes(local_candidate, raw_url, timeout=12)
         if not zip_bytes:
             continue
         try:
@@ -498,7 +511,7 @@ def get_published_notices() -> list[dict[str, str]]:
                     "filename": p.name,
                     "ascii_name": _sanitize_ascii_filename(p.name),
                     "label": p.stem,
-                    "raw_url": f"{GITHUB_RAW_BASE}/Notices/{urllib.parse.quote(p.name)}",
+                    "raw_url": f"{GITHUB_RAW_BASE}/Notices/{urllib.parse.quote(p.name, safe='')}",
                 })
     for item in NOTICE_ITEMS:
         fname = item.get("filename", "").strip()
@@ -508,7 +521,7 @@ def get_published_notices() -> list[dict[str, str]]:
                 "filename": fname,
                 "ascii_name": item.get("ascii_name") or _sanitize_ascii_filename(fname),
                 "label": item.get("label") or Path(fname).stem,
-                "raw_url": item.get("raw_url") or f"{GITHUB_RAW_BASE}/Notices/{urllib.parse.quote(fname)}",
+                "raw_url": item.get("raw_url") or f"{GITHUB_RAW_BASE}/Notices/{urllib.parse.quote(fname, safe='')}",
             })
     return discovered
 
@@ -526,7 +539,7 @@ def get_alumni_directory_pdfs() -> list[dict[str, str]]:
                     "filename": p.name,
                     "ascii_name": _sanitize_ascii_filename(p.name),
                     "label": p.stem.replace("_", " "),
-                    "raw_url": f"{GITHUB_RAW_BASE}/Alumni%20details/{urllib.parse.quote(p.name)}",
+                    "raw_url": f"{GITHUB_RAW_BASE}/Alumni%20details/{urllib.parse.quote(p.name, safe='')}",
                 })
     for item in ALUMNI_DIRECTORY_ITEMS:
         if item["filename"] not in seen:
@@ -535,7 +548,7 @@ def get_alumni_directory_pdfs() -> list[dict[str, str]]:
                 "filename": item["filename"],
                 "ascii_name": _sanitize_ascii_filename(item["filename"]),
                 "label": item["label"],
-                "raw_url": f"{GITHUB_RAW_BASE}/Alumni%20details/{urllib.parse.quote(item['filename'])}",
+                "raw_url": f"{GITHUB_RAW_BASE}/Alumni%20details/{urllib.parse.quote(item['filename'], safe='')}",
             })
     if discovered:
         _ALUMNI_DETAILS_CACHE = discovered
@@ -555,12 +568,12 @@ def get_published_magazines() -> list[dict[str, str]]:
                     "filename": p.name,
                     "ascii_name": _sanitize_ascii_filename(p.name),
                     "label": p.stem,
-                    "raw_url": f"{GITHUB_RAW_BASE}/Magazines/{urllib.parse.quote(p.name)}",
+                    "raw_url": f"{GITHUB_RAW_BASE}/Magazines/{urllib.parse.quote(p.name, safe='')}",
                 })
     if not discovered:
         try:
             req = urllib.request.Request(f"{GITHUB_API_CONTENTS_BASE}/Magazines", headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(req, timeout=6) as resp:
+            with urllib.request.urlopen(req, timeout=8) as resp:
                 entries = json.loads(resp.read().decode("utf-8"))
                 if isinstance(entries, list):
                     for e in sorted(entries, key=lambda x: str(x.get("name", "")).lower()):
@@ -571,7 +584,7 @@ def get_published_magazines() -> list[dict[str, str]]:
                                 "filename": fname,
                                 "ascii_name": _sanitize_ascii_filename(fname),
                                 "label": Path(fname).stem,
-                                "raw_url": e.get("download_url") or f"{GITHUB_RAW_BASE}/Magazines/{urllib.parse.quote(fname)}",
+                                "raw_url": e.get("download_url") or f"{GITHUB_RAW_BASE}/Magazines/{urllib.parse.quote(fname, safe='')}",
                             })
         except Exception:
             pass
@@ -772,7 +785,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     .notice-pdf-badge { font-size: 0.78rem; font-family: "Cinzel", Georgia, serif; color: var(--subheading-color); }
 
     .committee-stack { max-width: 800px; margin: 0 auto 68px auto; display: flex; flex-direction: column; gap: 24px; }
-    .committee-row { display: flex; align-items: center; gap: 24px; padding: 18px 20px; border-radius: 14px; border: 1px solid var(--nav-border); background: var(--accent-soft); text-align: left; content-visibility: auto; contain-intrinsic-size: auto 154px; }
+    .committee-row { display: flex; align-items: center; gap: 24px; padding: 18px 20px; border-radius: 14px; border: 1px solid var(--nav-border); background: var(--accent-soft); text-align: left; }
     .committee-frame { width: 116px; height: 116px; border-radius: 12px; overflow: hidden; background: var(--accent-soft); flex: 0 0 116px; }
     .committee-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .committee-text { flex: 1; display: flex; flex-direction: column; gap: 4px; }
@@ -793,7 +806,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     .magazine-first-page-box canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
     .magazine-fallback-label { font-family: "Cinzel", Georgia, serif; font-size: 0.85rem; font-weight: 700; color: var(--heading-color); padding: 16px; }
 
-    .gallery-expand-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 28px; margin: 28px auto 68px auto; content-visibility: auto; contain-intrinsic-size: auto 240px; }
+    .gallery-expand-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 28px; margin: 28px auto 68px auto; }
     .gallery-expand-btn { border: none; background: transparent; padding: 6px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 10px; border-radius: 10px; }
     .gallery-expand-thumb { width: 100%; height: 185px; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 10px; background: var(--accent-soft); }
     .gallery-expand-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
@@ -999,7 +1012,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         <div class="auto-scroll-track" style="--marquee-duration: {{ gallery_duration }}s;">
           {% for item in events_js_items + events_js_items %}
             <div class="scroll-slide-card">
-              <img src="{{ item.uri }}" alt="" loading="lazy" decoding="async" />
+              <img src="{{ item.uri }}" alt="" decoding="async" />
             </div>
           {% endfor %}
         </div>
@@ -1021,7 +1034,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         {% for member in committee %}
           <div class="committee-row">
             <div class="committee-frame">
-              <img src="{{ member.photo_url }}" alt="{{ member.name }}" loading="lazy" decoding="async" />
+              <img src="{{ member.photo_url }}" alt="{{ member.name }}" decoding="async" />
             </div>
             <div class="committee-text">
               <span class="committee-role">{{ member.display_role }}</span>
@@ -1038,7 +1051,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         {% for advisor in special_advisors %}
           <div class="committee-row">
             <div class="committee-frame">
-              <img src="{{ advisor.photo_url }}" alt="{{ advisor.name }}" loading="lazy" decoding="async" />
+              <img src="{{ advisor.photo_url }}" alt="{{ advisor.name }}" decoding="async" />
             </div>
             <div class="committee-text">
               <h3 class="committee-name">{{ advisor.name }}</h3>
@@ -1052,7 +1065,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       <h2 class="section-header">{{ president_message.heading }}</h2>
       <div class="president-card">
         <div class="president-portrait">
-          <img src="{{ president_message.photo_url }}" alt="{{ president_message.lookup_name }}" loading="lazy" decoding="async" />
+          <img src="{{ president_message.photo_url }}" alt="{{ president_message.lookup_name }}" decoding="async" />
         </div>
         <div class="president-body">
           {% for line in president_message.designations %}<p class="president-designation">{{ line }}</p>{% endfor %}
@@ -1084,7 +1097,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           {% for alum in distinguished_alumni %}
             <div class="committee-row">
               <div class="committee-frame">
-                <img src="{{ alum.photo_url }}" alt="{{ alum.name }}" loading="lazy" decoding="async" />
+                <img src="{{ alum.photo_url }}" alt="{{ alum.name }}" decoding="async" />
               </div>
               <div class="committee-text">
                 <h3 class="committee-name">{{ alum.name }}</h3>
@@ -1136,7 +1149,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           {% for item in natures_bliss_items %}
             <button type="button" class="gallery-expand-btn" onclick="openFullscreenImage('natures_bliss', {{ loop.index0 }})">
               <div class="gallery-expand-thumb">
-                <img src="{{ item.uri }}" alt="{{ item.label }}" loading="lazy" decoding="async" />
+                <img src="{{ item.uri }}" alt="{{ item.label }}" decoding="async" />
               </div>
               <span class="gallery-caption">{{ item.label }}</span>
             </button>
@@ -1150,7 +1163,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           {% for item in events_js_items %}
             <button type="button" class="gallery-expand-btn" onclick="openFullscreenImage('events', {{ loop.index0 }})">
               <div class="gallery-expand-thumb">
-                <img src="{{ item.uri }}" alt="" loading="lazy" decoding="async" />
+                <img src="{{ item.uri }}" alt="" decoding="async" />
               </div>
             </button>
           {% endfor %}
@@ -1163,7 +1176,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           {% for item in plantation_js_items %}
             <button type="button" class="gallery-expand-btn" onclick="openFullscreenImage('plantation', {{ loop.index0 }})">
               <div class="gallery-expand-thumb">
-                <img src="{{ item.uri }}" alt="" loading="lazy" decoding="async" />
+                <img src="{{ item.uri }}" alt="" decoding="async" />
               </div>
             </button>
           {% endfor %}
@@ -1355,22 +1368,21 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 @app.route("/media/logo")
 def media_logo():
     logo_path = IMAGES_DIR / "Logo transparent.png"
-    raw_url = f"{GITHUB_RAW_BASE}/Images/{urllib.parse.quote('Logo transparent.png')}"
-    data = _fetch_bytes(logo_path, raw_url)
+    raw_url = f"{GITHUB_RAW_BASE}/Images/{urllib.parse.quote('Logo transparent.png', safe='')}"
+    data, mime = _fetch_bytes(logo_path, raw_url)
     if not data:
-        return redirect(raw_url, code=302)
-    return _cache_binary_response(data, "image/png")
+        return Response("Logo unavailable", status=404)
+    return _cache_binary_response(data, mime or "image/png")
 
 
 @app.route("/media/president")
 def media_president():
     local_path = BOD_IMAGES_DIR / PRESIDENT_PORTRAIT_FILENAME
-    raw_url = f"{GITHUB_RAW_BASE}/Images/BOD/{urllib.parse.quote(PRESIDENT_PORTRAIT_FILENAME)}"
-    data = _fetch_bytes(local_path, raw_url)
+    raw_url = f"{GITHUB_RAW_BASE}/Images/BOD/{urllib.parse.quote(PRESIDENT_PORTRAIT_FILENAME, safe='')}"
+    data, mime = _fetch_bytes(local_path, raw_url)
     if not data:
-        return redirect(raw_url, code=302)
-    mime = mimetypes.guess_type(PRESIDENT_PORTRAIT_FILENAME)[0] or "image/jpeg"
-    return _cache_binary_response(data, mime)
+        return Response("Portrait unavailable", status=404)
+    return _cache_binary_response(data, mime or "image/jpeg")
 
 
 @app.route("/media/folder/<folder_key>/<path:filename>")
@@ -1378,19 +1390,28 @@ def media_folder(folder_key: str, filename: str):
     if folder_key not in FOLDER_MAP:
         return Response("Not found", status=404)
     folder_name, local_dir = FOLDER_MAP[folder_key]
-    safe_name = Path(filename).name
+    safe_name = Path(urllib.parse.unquote(filename)).name
     local_path = local_dir / safe_name
-    raw_url = f"{GITHUB_RAW_BASE}/Images/{urllib.parse.quote(folder_name)}/{urllib.parse.quote(safe_name)}"
-    data = _fetch_bytes(local_path, raw_url)
+    raw_url = (
+        f"{GITHUB_RAW_BASE}/Images/"
+        f"{urllib.parse.quote(folder_name, safe='')}/"
+        f"{urllib.parse.quote(safe_name, safe='')}"
+    )
+    data, mime = _fetch_bytes(local_path, raw_url)
     if not data:
-        return redirect(raw_url, code=302)
-    mime = mimetypes.guess_type(safe_name)[0] or "image/jpeg"
-    return _cache_binary_response(data, mime)
+        return Response("Image not found", status=404)
+    return _cache_binary_response(data, mime or "image/jpeg")
 
 
 @app.route("/media/zip/<kind>/<int:idx>")
 def media_zip(kind: str, idx: int):
-    entries = _get_zip_entries("events", ZIP_FILENAMES) if kind == "events" else _get_zip_entries("plantation", [PLANTATION_ZIP_FILENAME]) if kind == "plantation" else []
+    entries = (
+        _get_zip_entries("events", ZIP_FILENAMES)
+        if kind == "events"
+        else _get_zip_entries("plantation", [PLANTATION_ZIP_FILENAME])
+        if kind == "plantation"
+        else []
+    )
     if idx < 0 or idx >= len(entries):
         return Response("Not found", status=404)
     item = entries[idx]
@@ -1533,7 +1554,7 @@ def home():
 
 
 def _serve_pdf_response(item: dict[str, str], local_dir: Path):
-    pdf_bytes = _fetch_bytes(local_dir / item["filename"], item["raw_url"], timeout=12)
+    pdf_bytes, _ = _fetch_bytes(local_dir / item["filename"], item["raw_url"], timeout=12)
     if not pdf_bytes:
         return redirect(item["raw_url"], code=302)
     return Response(
@@ -1586,7 +1607,7 @@ def serve_video(filename):
     target = VIDEOS_DIR / safe_name
     if target.exists():
         return send_file(target, mimetype="video/mp4", as_attachment=False)
-    return redirect(f"{GITHUB_RAW_BASE}/Videos/{urllib.parse.quote(safe_name)}", code=302)
+    return redirect(f"{GITHUB_RAW_BASE}/Videos/{urllib.parse.quote(safe_name, safe='')}", code=302)
 
 
 @app.route("/pdf/<filename>")
