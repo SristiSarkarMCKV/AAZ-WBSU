@@ -29,6 +29,8 @@ ZIP_FILENAMES = [
     "reunions_photos-20261218T080242Z-1-001.zip",
 ]
 
+PLANTATION_ZIP_FILENAME = "Plantation_events-20261220T094116Z-1-001.zip"
+
 GITHUB_RAW_BASE = "https://raw.githubusercontent.com/SristiSarkarMCKV/AAZ-WBSU/main"
 GITHUB_API_CONTENTS_BASE = "https://api.github.com/repos/SristiSarkarMCKV/AAZ-WBSU/contents"
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
@@ -135,7 +137,10 @@ SPECIAL_ADVISORS = [
     {"name": "Prof. Samir Kumar Saha", "designation": "", "email": ""},
 ]
 
-PRESIDENT_PORTRAIT_FILENAME = "DR. SHAMEE BHATTACHAARJEE_President's Desk.jpeg"
+PRESIDENT_PORTRAIT_FILENAME = (
+    "DR. SHAMEE BHATTACHAARJEE_Honourable President_shamee1405@gmail.com_"
+    "Associate Professor, Head, Dept of Zoology, WBSU.jpeg"
+)
 
 PRESIDENT_MESSAGE = {
     "heading": "From the President's Desk",
@@ -179,7 +184,7 @@ PRESIDENT_MESSAGE = {
             "Wishes to this online initiative which will showcase the impactful journey of AAZ "
             "creating a source of inspirations for the current and future ‘Zoophilians’ of WBSU!"
         ),
-        "Stay Happy and Blessed.",
+        "Stay Happy and Blessed,",
     ],
 }
 
@@ -208,8 +213,7 @@ NOTABLE_ALUMNI = [
 
 CONTACT_INFO = {
     "address": ORG_LOC,
-    "phone": "+91 98765 43210",
-    "email": "contact@alumniassoc.org",
+    "email": "aazwbsu2019@gmail.com",
     "facebook_url": "https://www.facebook.com/share/g/17tmCSaH5z/",
     "youtube_url": "https://www.youtube.com/@aazwestbengalstateuniversity",
 }
@@ -221,6 +225,7 @@ DEVELOPER_INFO = {
 }
 
 _GALLERY_CACHE: list[tuple[str, str]] | None = None
+_PLANTATION_CACHE: list[tuple[str, str]] | None = None
 _LOGO_CACHE: str | None = None
 _PRESIDENT_PORTRAIT_CACHE: str | None = None
 _FOLDER_IMAGES_CACHE: dict[str, list[tuple[str, str]]] = {}
@@ -571,46 +576,61 @@ def get_transparent_logo_uri() -> str:
 def get_president_portrait_uri(fallback_uri: str) -> str:
     global _PRESIDENT_PORTRAIT_CACHE
     if _PRESIDENT_PORTRAIT_CACHE is None:
-        local_path = IMAGES_DIR / PRESIDENT_PORTRAIT_FILENAME
-        raw_url = f"{GITHUB_RAW_BASE}/Images/{urllib.parse.quote(PRESIDENT_PORTRAIT_FILENAME)}"
+        local_path = BOD_IMAGES_DIR / PRESIDENT_PORTRAIT_FILENAME
+        raw_url = f"{GITHUB_RAW_BASE}/Images/BOD/{urllib.parse.quote(PRESIDENT_PORTRAIT_FILENAME)}"
         data = _fetch_bytes(local_path, raw_url)
         if data:
+            mime_type, _ = mimetypes.guess_type(PRESIDENT_PORTRAIT_FILENAME)
+            if not mime_type:
+                mime_type = "image/jpeg"
             b64 = base64.b64encode(data).decode("ascii")
-            _PRESIDENT_PORTRAIT_CACHE = f"data:image/jpeg;base64,{b64}"
+            _PRESIDENT_PORTRAIT_CACHE = f"data:{mime_type};base64,{b64}"
         else:
-            _PRESIDENT_PORTRAIT_CACHE = raw_url or fallback_uri
+            _PRESIDENT_PORTRAIT_CACHE = fallback_uri or raw_url
     return _PRESIDENT_PORTRAIT_CACHE
+
+
+def load_zip_items(zip_filenames: list[str], seconds_per_image: float = 4.0) -> tuple[list[tuple[str, str]], float]:
+    items: list[tuple[str, str]] = []
+    for zname in zip_filenames:
+        local_candidate = IMAGES_DIR / zname
+        raw_url = f"{GITHUB_RAW_BASE}/Images/{urllib.parse.quote(zname)}"
+        zip_bytes = _fetch_bytes(local_candidate, raw_url)
+        if not zip_bytes:
+            continue
+
+        with zipfile.ZipFile(io.BytesIO(zip_bytes), "r") as zf:
+            for member in sorted(zf.infolist(), key=lambda m: m.filename):
+                if member.is_dir():
+                    continue
+                ext = Path(member.filename).suffix.lower()
+                clean_name = Path(member.filename).name
+                if ext in IMAGE_EXTENSIONS and not clean_name.startswith("._"):
+                    mime_type, _ = mimetypes.guess_type(clean_name)
+                    if not mime_type:
+                        mime_type = "image/jpeg"
+                    raw_img = zf.read(member)
+                    b64 = base64.b64encode(raw_img).decode("ascii")
+                    items.append((f"data:{mime_type};base64,{b64}", clean_name))
+
+    duration = max(len(items) * seconds_per_image, 16.0)
+    return items, duration
 
 
 def load_zip_gallery_items(seconds_per_image: float = 4.0) -> tuple[list[tuple[str, str]], float]:
     global _GALLERY_CACHE
     if _GALLERY_CACHE is None:
-        items: list[tuple[str, str]] = []
-        for zname in ZIP_FILENAMES:
-            local_candidate = IMAGES_DIR / zname
-            raw_url = f"{GITHUB_RAW_BASE}/Images/{urllib.parse.quote(zname)}"
-            zip_bytes = _fetch_bytes(local_candidate, raw_url)
-            if not zip_bytes:
-                continue
-
-            with zipfile.ZipFile(io.BytesIO(zip_bytes), "r") as zf:
-                for member in sorted(zf.infolist(), key=lambda m: m.filename):
-                    if member.is_dir():
-                        continue
-                    ext = Path(member.filename).suffix.lower()
-                    clean_name = Path(member.filename).name
-                    if ext in IMAGE_EXTENSIONS and not clean_name.startswith("._"):
-                        mime_type, _ = mimetypes.guess_type(clean_name)
-                        if not mime_type:
-                            mime_type = "image/jpeg"
-                        raw_img = zf.read(member)
-                        b64 = base64.b64encode(raw_img).decode("ascii")
-                        items.append((f"data:{mime_type};base64,{b64}", clean_name))
-
-        _GALLERY_CACHE = items
+        _GALLERY_CACHE, _ = load_zip_items(ZIP_FILENAMES, seconds_per_image=seconds_per_image)
 
     duration = max(len(_GALLERY_CACHE) * seconds_per_image, 16.0)
     return _GALLERY_CACHE, duration
+
+
+def load_plantation_items() -> list[tuple[str, str]]:
+    global _PLANTATION_CACHE
+    if _PLANTATION_CACHE is None:
+        _PLANTATION_CACHE, _ = load_zip_items([PLANTATION_ZIP_FILENAME], seconds_per_image=4.0)
+    return _PLANTATION_CACHE
 
 
 def get_natures_bliss_items() -> list[dict[str, str]]:
@@ -626,7 +646,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta id="viewportMeta" name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta id="viewportMeta" name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta id="themeColorMeta" name="theme-color" content="{{ '#e5f2ff' if theme == 'Light' else '#091d36' }}" />
   <title>Alumni Association of Zoology — WBSU</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -697,6 +717,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     * { box-sizing: border-box; }
 
     html {
+      min-height: 100%;
       scrollbar-width: thin;
       scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
     }
@@ -714,6 +735,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       margin: 0;
       padding: 0;
       min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
       background: var(--bg-gradient);
       color: var(--text-main);
       font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -841,9 +865,11 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     .container {
+      flex: 1 0 auto;
+      width: 100%;
       max-width: 1120px;
       margin: 0 auto;
-      padding: 44px 22px 60px 22px;
+      padding: 44px 22px 48px 22px;
       text-align: center;
     }
 
@@ -1431,6 +1457,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
     .social-icon { width: 20px; height: 20px; flex: 0 0 20px; display: block; }
 
+    .site-footer-stack {
+      margin-top: auto;
+      width: 100%;
+      flex-shrink: 0;
+    }
+
     .copyright-bar {
       width: 100%;
       background: var(--bottom-bar-bg);
@@ -1445,7 +1477,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       width: 100%;
       background: var(--dev-bar-bg);
       color: var(--dev-bar-text);
-      padding: 10px 16px;
+      padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)) 16px;
       font-size: 0.78rem;
       letter-spacing: 0.03em;
       text-align: center;
@@ -1497,7 +1529,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     const THEME_COOKIE_NAME = "aaz_wbsu_theme";
     const THEME_EXPLICIT_COOKIE = "aaz_wbsu_theme_explicit";
     const INTRO_PLAYED_KEY = "aaz_wbsu_intro_played";
-    const MOBILE_VIEWPORT_CONTENT = "width=device-width, initial-scale=1.0";
+    const MOBILE_VIEWPORT_CONTENT = "width=device-width, initial-scale=1.0, viewport-fit=cover";
     const DESKTOP_VIDEO_VIEWPORT_CONTENT = "width=1280";
 
     const SERVER_THEME = "{{ theme }}";
@@ -1903,6 +1935,24 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       {% else %}
         <p class="muted-copy">No event images found in ZIP archives yet.</p>
       {% endif %}
+
+      <h2 class="section-header">Verdant Legacy</h2>
+      {% if plantation_items %}
+        <div class="gallery-expand-grid" data-gallery-group="plantation">
+          {% for uri, _ in plantation_items %}
+            <button type="button"
+                    class="gallery-expand-btn"
+                    onclick="openFullscreenImage('plantation', {{ loop.index0 }})"
+                    title="Click to expand fullscreen">
+              <div class="gallery-expand-thumb">
+                <img src="{{ uri }}" alt="" oncontextmenu="return false;" />
+              </div>
+            </button>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="muted-copy">No plantation drive images found in ZIP archive yet.</p>
+      {% endif %}
     {% endif %}
   </div>
 
@@ -1929,7 +1979,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         </div>
         <div>
           <span class="contact-col-label">Contact</span>
-          <p class="muted-copy">Email: {{ contact.email }}<br/>Phone: {{ contact.phone }}</p>
+          <p class="muted-copy">Email: <a class="committee-email" href="mailto:{{ contact.email }}">{{ contact.email }}</a></p>
         </div>
       </div>
       <div class="social-links-row" aria-label="Social Media Links">
@@ -1950,24 +2000,27 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   </section>
   {% endif %}
 
-  <footer class="copyright-bar">
-    &copy; AAZWBSU, Barasat, West Bengal
-  </footer>
+  <div class="site-footer-stack">
+    <footer class="copyright-bar">
+      &copy; AAZWBSU, Barasat, West Bengal
+    </footer>
 
-  <div class="developer-bar" aria-label="Developer Details">
-    <svg class="developer-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-      <polyline points="16 18 22 12 16 6"></polyline>
-      <polyline points="8 6 2 12 8 18"></polyline>
-    </svg>
-    <span>{{ developer.tagline }}</span>
-    <strong>{{ developer.name }}</strong>
-    <span>•</span>
-    <a class="developer-credit-link" href="mailto:{{ developer.email }}">{{ developer.email }}</a>
+    <div class="developer-bar" aria-label="Developer Details">
+      <svg class="developer-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <polyline points="16 18 22 12 16 6"></polyline>
+        <polyline points="8 6 2 12 8 18"></polyline>
+      </svg>
+      <span>{{ developer.tagline }}</span>
+      <strong>{{ developer.name }}</strong>
+      <span>•</span>
+      <a class="developer-credit-link" href="mailto:{{ developer.email }}">{{ developer.email }}</a>
+    </div>
   </div>
 
   <script>
     const GALLERY_GROUPS = {
       events: {{ events_js_items | tojson }},
+      plantation: {{ plantation_js_items | tojson }},
       natures_bliss: {{ natures_bliss_js_items | tojson }}
     };
     let ACTIVE_GALLERY_GROUP = null;
@@ -2092,7 +2145,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       img.src = item.uri;
       img.alt = item.label || "Expanded view";
       if (cap) {
-        if (ACTIVE_GALLERY_GROUP === "events") {
+        if (ACTIVE_GALLERY_GROUP === "events" || ACTIVE_GALLERY_GROUP === "plantation") {
           cap.textContent = `${safeIndex + 1} / ${items.length}`;
         } else {
           cap.textContent = item.label ? `${item.label} (${safeIndex + 1} / ${items.length})` : `${safeIndex + 1} / ${items.length}`;
@@ -2197,9 +2250,11 @@ def home():
         loading_video_url = light_video_url if theme == "Light" else dark_video_url
 
     gallery_items, gallery_duration = load_zip_gallery_items(seconds_per_image=4.0)
+    plantation_items = load_plantation_items()
     natures_bliss_items = get_natures_bliss_items()
 
     events_js_items = [{"uri": uri, "label": ""} for uri, _ in gallery_items]
+    plantation_js_items = [{"uri": uri, "label": ""} for uri, _ in plantation_items]
     natures_bliss_js_items = [{"uri": item["uri"], "label": item["label"]} for item in natures_bliss_items]
 
     published_notices = get_published_notices()
@@ -2278,8 +2333,10 @@ def home():
         notices=notice_rows,
         gallery_items=gallery_items,
         gallery_duration=gallery_duration,
+        plantation_items=plantation_items,
         natures_bliss_items=natures_bliss_items,
         events_js_items=events_js_items,
+        plantation_js_items=plantation_js_items,
         natures_bliss_js_items=natures_bliss_js_items,
         committee=enriched_committee,
         special_advisors=enriched_advisors,
