@@ -216,6 +216,7 @@ CONTACT_INFO = {
     "email": "aazwbsu2019@gmail.com",
     "facebook_url": "https://www.facebook.com/share/g/17tmCSaH5z/",
     "youtube_url": "https://www.youtube.com/@aazwestbengalstateuniversity",
+    "feedback_url": "https://forms.gle/tqqkdcd4QwXwUsvF8",
 }
 
 DEVELOPER_INFO = {
@@ -2056,7 +2057,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           <p class="muted-copy">Email: <a class="committee-email" href="mailto:{{ contact.email }}">{{ contact.email }}</a></p>
         </div>
       </div>
-      <div class="social-links-row" aria-label="Social Media Links">
+      <div class="social-links-row" aria-label="Social Media and Feedback Links">
         <a class="social-link-btn" href="{{ contact.facebook_url }}" target="_blank" rel="noopener noreferrer">
           <svg class="social-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M22 12a10 10 0 1 0-11.56 9.88v-6.99H7.9V12h2.54V9.8c0-2.5 1.49-3.89 3.78-3.89 1.1 0 2.24.2 2.24.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56V12h2.78l-.44 2.89h-2.34v6.99A10 10 0 0 0 22 12Z"/>
@@ -2068,6 +2069,10 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             <path d="M23.5 6.2a3 3 0 0 0-2.1-2.12C19.54 3.56 12 3.56 12 3.56s-7.54 0-9.4.52A3 3 0 0 0 .5 6.2 31.4 31.4 0 0 0 0 12a31.4 31.4 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.12c1.86.52 9.4.52 9.4.52s7.54 0 9.4-.52a3 3 0 0 0 2.1-2.12A31.4 31.4 0 0 0 24 12a31.4 31.4 0 0 0-.5-5.8ZM9.6 15.57V8.43L15.82 12 9.6 15.57Z"/>
           </svg>
           <span>YouTube</span>
+        </a>
+        <a class="social-link-btn" href="{{ contact.feedback_url }}" target="_blank" rel="noopener noreferrer">
+          <span aria-hidden="true">✉️</span>
+          <span>Feedback Form</span>
         </a>
       </div>
     </div>
@@ -2119,11 +2124,11 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       }
 
       const vid = document.getElementById("openingVideo");
-      let opened = false;
+      let completed = false;
 
-      function openHomePageNow() {
-        if (opened) return;
-        opened = true;
+      function completeIntro() {
+        if (completed) return;
+        completed = true;
         markIntroDone();
         hideOpeningScreen();
         const homeTarget = buildPageUrl("Home", ACTIVE_THEME, hasExplicitOverride(), true);
@@ -2132,9 +2137,10 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         }
       }
 
-      INTRO_TIMER = window.setTimeout(openHomePageNow, INTRO_MAX_MS);
+      INTRO_TIMER = window.setTimeout(completeIntro, INTRO_MAX_MS);
       if (vid) {
-        vid.addEventListener("error", openHomePageNow, { once: true });
+        vid.addEventListener("ended", completeIntro, { once: true });
+        vid.addEventListener("error", completeIntro, { once: true });
         vid.play().catch(function () {});
       }
     })();
@@ -2294,8 +2300,11 @@ def home():
     elif query_theme in ("Light", "Dark"):
         theme = query_theme
         theme_explicit = False
+    elif cookie_theme in ("Light", "Dark"):
+        theme = cookie_theme
+        theme_explicit = False
     else:
-        theme = "Dark"
+        theme = "Light"
         theme_explicit = False
 
     skip_intro = request.args.get("nav") == "1"
@@ -2534,6 +2543,7 @@ def download_pdf(filename):
     if not target.exists():
         return Response("PDF not found", status=404)
     return send_file(target, mimetype="application/pdf", as_attachment=True, download_name=safe_name)
+
 
 
 if __name__ == "__main__":
