@@ -115,7 +115,7 @@ MISSION_PILLARS = [
 ]
 
 COMMITTEE_MEMBERS = [
-    {"role": "President", "name": "Dr. Shamee Bhattacharjee"},
+    {"role": "Honorable President", "name": "Dr. Shamee Bhattacharjee"},
     {"role": "General Secretary", "name": "Prof. Deba Prasad Mandal"},
     {"role": "Treasurer", "name": "Mr. Debanjan Das"},
     {"role": "Vice President Executive", "name": "Dr. Pritha Mukherjee"},
@@ -129,17 +129,17 @@ COMMITTEE_MEMBERS = [
 ]
 
 SPECIAL_ADVISORS = [
-    {"name": "Prof. Silanjan Bhattacharyaa", "designation": "Ex HoD, Ex Dean of Science, WBSU"},
-    {"name": "Prof. Narayan Ghorai", "designation": "Registrar WBSU"},
-    {"name": "Prof. Chiranjib Pal", "designation": ""},
-    {"name": "Prof. Samir Kumar Saha", "designation": ""},
+    {"name": "Prof. Silanjan Bhattacharyaa", "designation": "Ex HoD, Ex Dean of Science, WBSU", "email": ""},
+    {"name": "Prof. Narayan Ghorai", "designation": "Registrar WBSU", "email": ""},
+    {"name": "Prof. Chiranjib Pal", "designation": "", "email": ""},
+    {"name": "Prof. Samir Kumar Saha", "designation": "", "email": ""},
 ]
 
-PRESIDENT_PORTRAIT_FILENAME = "DR. SHAMEE BHATTACHARYA_President's Desk.jpeg"
+PRESIDENT_PORTRAIT_FILENAME = "DR. SHAMEE BHATTACHAARJEE_President's Desk.jpeg"
 
 PRESIDENT_MESSAGE = {
     "heading": "From the President's Desk",
-    "lookup_name": "Dr. Shamee Bhattacharya",
+    "lookup_name": "Dr. Shamee Bhattacharjee",
     "designations": [
         "President of Alumni Association of Zoology, WBSU",
     ],
@@ -241,7 +241,6 @@ def _parse_bod_filename_metadata(stem: str) -> dict[str, str]:
     """
     Parse BOD filenames formatted as:
       "Name_Post_EmailID_Current occupation"
-    Gracefully handles partial stems such as "Name_Post" or "Name_Post_EmailID".
     """
     parts = [p.strip() for p in stem.split("_")]
     name_clean = re.sub(r"\s+", " ", (parts[0] if len(parts) >= 1 else stem).replace("-", " ")).strip()
@@ -266,6 +265,30 @@ def _parse_bod_filename_metadata(stem: str) -> dict[str, str]:
         "post": post_clean,
         "email": email_clean,
         "occupation": occupation_clean,
+    }
+
+
+def _parse_advisor_filename_metadata(stem: str) -> dict[str, str]:
+    """
+    Parse Special Advisors filenames formatted as:
+      "Name_Designation_Email ID"
+    """
+    parts = [p.strip() for p in stem.split("_")]
+    name_clean = re.sub(r"\s+", " ", (parts[0] if len(parts) >= 1 else stem).replace("-", " ")).strip()
+    designation_clean = re.sub(r"\s+", " ", (parts[1] if len(parts) >= 2 else "").replace("-", " ")).strip()
+    email_clean = ""
+
+    if len(parts) >= 3:
+        tail = " ".join(parts[2:]).strip()
+        if "@" in tail:
+            email_clean = re.sub(r"\s+", "", tail)
+        elif not designation_clean:
+            designation_clean = tail
+
+    return {
+        "name": name_clean,
+        "designation": designation_clean,
+        "email": email_clean,
     }
 
 
@@ -353,13 +376,55 @@ def _match_bod_member(
     }
 
 
-def _match_folder_image(
-    person_name: str,
+def _match_advisor_member(
+    advisor: dict[str, str],
     folder_images: list[tuple[str, str]],
     fallback_uri: str,
-) -> tuple[str, str]:
-    matched = _match_bod_member(person_name, folder_images, fallback_uri)
-    return matched["photo_uri"], matched["post"]
+) -> dict[str, str]:
+    person_name = advisor["name"]
+    target_key = _normalize_person_key(person_name)
+    target_tokens = set(target_key.split())
+
+    best_uri = fallback_uri
+    best_meta = {
+        "name": person_name,
+        "designation": advisor.get("designation", ""),
+        "email": advisor.get("email", ""),
+    }
+    best_score = 0
+
+    for fname, uri in folder_images:
+        stem = Path(fname).stem
+        meta = _parse_advisor_filename_metadata(stem)
+        cand_key = _normalize_person_key(meta["name"])
+        cand_tokens = set(cand_key.split())
+
+        if not cand_key:
+            continue
+
+        score = 0
+        if cand_key == target_key:
+            score = 100
+        elif target_key and (target_key in cand_key or cand_key in target_key):
+            score = 80
+        else:
+            overlap = len(target_tokens & cand_tokens)
+            if overlap >= 2:
+                score = 50 + overlap * 10
+            elif overlap == 1 and len(target_tokens) == 1:
+                score = 40
+
+        if score > best_score:
+            best_score = score
+            best_uri = uri
+            best_meta = meta
+
+    return {
+        "photo_uri": best_uri,
+        "name": best_meta["name"] or person_name,
+        "designation": best_meta["designation"] or advisor.get("designation", ""),
+        "email": best_meta["email"] or advisor.get("email", ""),
+    }
 
 
 def _is_mobile_user_agent(user_agent: str) -> bool:
@@ -1714,6 +1779,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
               {% if advisor.designation %}
                 <p class="committee-occupation">{{ advisor.designation }}</p>
               {% endif %}
+              {% if advisor.email %}
+                <a class="committee-email" href="mailto:{{ advisor.email }}">{{ advisor.email }}</a>
+              {% endif %}
             </div>
           </div>
         {% endfor %}
@@ -2164,8 +2232,15 @@ def home():
     enriched_advisors = []
     for idx, advisor in enumerate(SPECIAL_ADVISORS):
         fallback_uri = gallery_items[idx % len(gallery_items)][0] if gallery_items else logo_uri
-        photo_uri, _ = _match_folder_image(advisor["name"], advisor_images, fallback_uri)
-        enriched_advisors.append({**advisor, "photo_uri": photo_uri})
+        matched = _match_advisor_member(advisor, advisor_images, fallback_uri)
+        enriched_advisors.append(
+            {
+                "name": matched["name"],
+                "designation": matched["designation"],
+                "email": matched["email"],
+                "photo_uri": matched["photo_uri"],
+            }
+        )
 
     pdf_rows = [
         {"year": item["year"], "filename": item["filename"], "exists": (PDF_DIR / item["filename"]).exists()}
