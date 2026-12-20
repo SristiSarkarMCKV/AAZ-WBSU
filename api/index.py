@@ -16,7 +16,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 IMAGES_DIR = BASE_DIR / "Images"
 BOD_IMAGES_DIR = IMAGES_DIR / "BOD"
 ADVISORS_IMAGES_DIR = IMAGES_DIR / "Special Advisors"
-DISTINGUISHED_ALUMNI_IMAGES_DIR = IMAGES_DIR / "Distinguished alumni"
+DISTINGUISHED_ALUMNI_IMAGES_DIR = IMAGES_DIR / "Distinguised alumni"
 PHOTO_GALLERY_DIR = IMAGES_DIR / "Photo Gallery"
 MAGAZINES_DIR = BASE_DIR / "Magazines"
 NOTICES_DIR = BASE_DIR / "Notices"
@@ -346,7 +346,8 @@ def _list_folder_images(folder_name: str, local_dir: Path) -> list[tuple[str, st
         except Exception:
             pass
 
-    _FOLDER_IMAGES_CACHE[cache_key] = results
+    if results:
+        _FOLDER_IMAGES_CACHE[cache_key] = results
     return results
 
 
@@ -448,7 +449,7 @@ def _match_advisor_member(
 
 
 def get_distinguished_alumni() -> list[dict[str, str]]:
-    folder_images = _list_folder_images("Distinguished alumni", DISTINGUISHED_ALUMNI_IMAGES_DIR)
+    folder_images = _list_folder_images("Distinguised alumni", DISTINGUISHED_ALUMNI_IMAGES_DIR)
     items: list[dict[str, str]] = []
     for fname, uri in folder_images:
         stem = Path(fname).stem
@@ -589,8 +590,9 @@ def get_alumni_directory_pdfs() -> list[dict[str, str]]:
         except Exception:
             pass
 
-    _ALUMNI_DETAILS_CACHE = discovered
-    return _ALUMNI_DETAILS_CACHE
+    if discovered:
+        _ALUMNI_DETAILS_CACHE = discovered
+    return discovered
 
 
 def get_published_magazines() -> list[dict[str, str]]:
@@ -643,8 +645,9 @@ def get_published_magazines() -> list[dict[str, str]]:
         except Exception:
             pass
 
-    _MAGAZINES_CACHE = discovered
-    return _MAGAZINES_CACHE
+    if discovered:
+        _MAGAZINES_CACHE = discovered
+    return discovered
 
 
 def _fetch_bytes(local_path: Path, raw_url: str) -> bytes | None:
@@ -1972,7 +1975,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           {% endfor %}
         </div>
       {% else %}
-        <p class="muted-copy">No alumni profiles found in <code>Images/Distinguished alumni/</code> yet.</p>
+        <p class="muted-copy">No alumni profiles found in <code>Images/Distinguised alumni/</code> yet.</p>
       {% endif %}
 
       <h2 class="section-header">Alumni Directory</h2>
