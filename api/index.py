@@ -737,6 +737,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta id="viewportMeta" name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
   <meta id="themeColorMeta" name="theme-color" content="{{ '#e5f2ff' if theme == 'Light' else '#091d36' }}" />
   <title>Alumni Association of Zoology — WBSU</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -746,6 +747,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
   <style>
     /* Default: Dark Theme */
     :root {
+      color-scheme: dark;
       --bg-gradient: linear-gradient(160deg, #051121 0%, #091d36 52%, #051224 100%);
       --text-main: #eef6ff;
       --text-muted: #9ec5e8;
@@ -773,6 +775,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
     /* Light Theme */
     body.light-theme {
+      color-scheme: light;
       --bg-gradient: linear-gradient(160deg, #cce6ff 0%, #e5f2ff 52%, #d2e9ff 100%);
       --text-main: #09223b;
       --text-muted: #285078;
@@ -1629,25 +1632,12 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     function hasExplicitOverride() {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("explicit") === "1") return true;
       try {
-        if (localStorage.getItem(THEME_EXPLICIT_KEY) === "1") return true;
         if (sessionStorage.getItem(THEME_EXPLICIT_KEY) === "1") return true;
       } catch (_) {}
-      return readCookie(THEME_EXPLICIT_COOKIE) === "1";
-    }
-
-    function getExplicitTheme() {
-      try {
-        const l = localStorage.getItem(THEME_STORAGE_KEY);
-        if (localStorage.getItem(THEME_EXPLICIT_KEY) === "1" && (l === "Light" || l === "Dark")) return l;
-        const s = sessionStorage.getItem(THEME_STORAGE_KEY);
-        if (sessionStorage.getItem(THEME_EXPLICIT_KEY) === "1" && (s === "Light" || s === "Dark")) return s;
-      } catch (_) {}
-      if (readCookie(THEME_EXPLICIT_COOKIE) === "1") {
-        const c = readCookie(THEME_COOKIE_NAME);
-        if (c === "Light" || c === "Dark") return c;
-      }
-      return null;
+      return false;
     }
 
     function setExplicitTheme(themeName) {
@@ -1662,12 +1652,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     function detectBrowserTheme() {
-      if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
-        return "Light";
-      }
-      if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
-        return "Dark";
-      }
+      if (!window.matchMedia) return "Light";
+      if (window.matchMedia("(prefers-color-scheme: dark)").matches) return "Dark";
+      if (window.matchMedia("(prefers-color-scheme: light)").matches) return "Light";
       return "Light";
     }
 
@@ -1688,14 +1675,20 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     function resolveActiveTheme() {
       const params = new URLSearchParams(window.location.search);
       const urlTheme = params.get("theme");
-      if (params.get("explicit") === "1" && (urlTheme === "Light" || urlTheme === "Dark")) {
+      const isExplicitClick = params.get("explicit") === "1" && (urlTheme === "Light" || urlTheme === "Dark");
+
+      if (isExplicitClick) {
         setExplicitTheme(urlTheme);
         return urlTheme;
       }
-      const explicitTheme = getExplicitTheme();
-      if (explicitTheme) {
-        return explicitTheme;
-      }
+
+      // Clear any leftover explicit flag from prior sessions so browser theme is respected
+      try {
+        localStorage.removeItem(THEME_EXPLICIT_KEY);
+        sessionStorage.removeItem(THEME_EXPLICIT_KEY);
+      } catch (_) {}
+      document.cookie = `${THEME_EXPLICIT_COOKIE}=0; path=/; max-age=0; SameSite=Lax`;
+
       const browserTheme = detectBrowserTheme();
       writeThemeCookie(browserTheme, false);
       return browserTheme;
@@ -2290,16 +2283,12 @@ def home():
         page = "Home"
 
     cookie_theme = request.cookies.get("aaz_wbsu_theme")
-    cookie_explicit = request.cookies.get("aaz_wbsu_theme_explicit") == "1"
     query_theme = request.args.get("theme")
     query_explicit = request.args.get("explicit") == "1"
     hint_theme = (request.headers.get("Sec-CH-Prefers-Color-Scheme") or "").strip().lower()
 
     if query_explicit and query_theme in ("Light", "Dark"):
         theme = query_theme
-        theme_explicit = True
-    elif cookie_explicit and cookie_theme in ("Light", "Dark"):
-        theme = cookie_theme
         theme_explicit = True
     elif hint_theme in ("light", "dark"):
         theme = "Light" if hint_theme == "light" else "Dark"
@@ -2551,6 +2540,7 @@ def download_pdf(filename):
     if not target.exists():
         return Response("PDF not found", status=404)
     return send_file(target, mimetype="application/pdf", as_attachment=True, download_name=safe_name)
+
 
 if __name__ == "__main__":
     app.run(debug=True)
